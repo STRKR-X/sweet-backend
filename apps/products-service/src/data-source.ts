@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { Product } from './products/entities/product.entity';
+import { ProductPriceHistory } from './products/entities/product-price-history.entity';
 import * as dotenv from 'dotenv';
 
 dotenv.config({ path: '.env' });
@@ -12,7 +13,7 @@ export default new DataSource({
   username: process.env.DB_USERNAME,
   password: process.env.DB_PASSWORD,
   database: process.env.DB_DATABASE,
-  entities: [Product],
+  entities: [Product, ProductPriceHistory],
   migrations: ['src/migrations/*.ts'],
   synchronize: false,
 });

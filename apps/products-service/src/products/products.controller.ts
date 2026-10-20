@@ -32,6 +32,11 @@ export class ProductsController {
     return this.productsService.findOne(id);
   }
 
+  @Get(':id/price-history')
+  getPriceHistory(@Param('id', ParseIntPipe) id: number) {
+    return this.productsService.getPriceHistory(id);
+  }
+
   @Patch(':id')
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateProductDto) {
     return this.productsService.update(id, dto);
