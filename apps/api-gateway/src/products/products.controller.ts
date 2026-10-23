@@ -19,7 +19,7 @@ export class ProductsController {
 
   private async forward(req: Request, res: Response) {
     const path = req.originalUrl.replace(/^\/api\/products\/?/, '');
-    const url = `http://localhost:3002/products${path ? `/${path}` : ''}`;
+    const url = `http://localhost:3012/products${path ? `/${path}` : ''}`;
 
     try {
       const response = await firstValueFrom(

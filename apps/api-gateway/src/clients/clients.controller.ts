@@ -19,7 +19,7 @@ export class ClientsController {
 
   private async forward(req: Request, res: Response) {
     const path = req.originalUrl.replace(/^\/api\/clients\/?/, '');
-    const url = `http://localhost:3001/clients${path ? `/${path}` : ''}`;
+    const url = `http://localhost:3011/clients${path ? `/${path}` : ''}`;
 
     try {
       const response = await firstValueFrom(
