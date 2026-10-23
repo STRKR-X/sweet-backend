@@ -14,6 +14,9 @@ export class Product {
   @Column({ length: 150 })
   name!: string;
 
+  @Column({ type: 'decimal', precision: 12, scale: 3, default: 0 })
+  quantity!: number;
+
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
   price!: number;
 
