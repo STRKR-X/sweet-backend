@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { CreateProductDto } from './dto/create-product.dto';
@@ -61,6 +65,29 @@ export class ProductsService {
       }
 
       Object.assign(product, dto);
+      return repository.save(product);
+    });
+  }
+
+  async adjustQuantity(id: number, delta: number) {
+    return this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(Product);
+      const product = await repository
+        .createQueryBuilder('product')
+        .setLock('pessimistic_write')
+        .where('product.id = :id', { id })
+        .getOne();
+
+      if (!product) {
+        throw new NotFoundException('Product Not Found');
+      }
+
+      const quantity = Number(product.quantity) + delta;
+      if (quantity < 0) {
+        throw new BadRequestException('Product quantity cannot be below zero');
+      }
+
+      product.quantity = quantity;
       return repository.save(product);
     });
   }

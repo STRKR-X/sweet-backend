@@ -4,10 +4,16 @@ import { AppService } from './app.service';
 import { HttpModule } from '@nestjs/axios';
 import { ProductsController } from './products/products.controller';
 import { ClientsController } from './clients/clients.controller';
+import { ProductionController } from './production/production.controller';
 
 @Module({
   imports: [HttpModule],
-  controllers: [AppController, ProductsController, ClientsController],
+  controllers: [
+    AppController,
+    ProductsController,
+    ClientsController,
+    ProductionController,
+  ],
   providers: [AppService],
 })
 export class AppModule {}
