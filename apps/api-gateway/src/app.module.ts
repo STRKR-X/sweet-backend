@@ -5,6 +5,7 @@ import { HttpModule } from '@nestjs/axios';
 import { ProductsController } from './products/products.controller';
 import { ClientsController } from './clients/clients.controller';
 import { ProductionController } from './production/production.controller';
+import { FinanceController } from './finance/finance.controller';
 
 @Module({
   imports: [HttpModule],
@@ -13,6 +14,7 @@ import { ProductionController } from './production/production.controller';
     ProductsController,
     ClientsController,
     ProductionController,
+    FinanceController,
   ],
   providers: [AppService],
 })
