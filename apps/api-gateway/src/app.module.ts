@@ -6,6 +6,7 @@ import { ProductsController } from './products/products.controller';
 import { ClientsController } from './clients/clients.controller';
 import { ProductionController } from './production/production.controller';
 import { FinanceController } from './finance/finance.controller';
+import { SalesController } from './sales/sales.controller';
 
 @Module({
   imports: [HttpModule],
@@ -15,6 +16,7 @@ import { FinanceController } from './finance/finance.controller';
     ClientsController,
     ProductionController,
     FinanceController,
+    SalesController,
   ],
   providers: [AppService],
 })

@@ -1,0 +1,221 @@
+import {
+  BadGatewayException,
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { HttpService } from '@nestjs/axios';
+import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
+import { firstValueFrom } from 'rxjs';
+import { DataSource, Repository } from 'typeorm';
+import { CreateSaleDto } from './dto/create-sale.dto';
+import { ClientType, PaymentStatus, Sale } from './entities/sale.entity';
+
+type ClientResponse = { id: number; fullName: string; phone: string | null };
+type ProductResponse = {
+  id: number;
+  name: string;
+  price: number | string;
+  quantity: number | string;
+};
+
+@Injectable()
+export class SalesService {
+  constructor(
+    @InjectRepository(Sale)
+    private readonly salesRepository: Repository<Sale>,
+    private readonly dataSource: DataSource,
+    private readonly httpService: HttpService,
+    private readonly configService: ConfigService,
+  ) {}
+
+  findAll() {
+    return this.salesRepository.find({
+      relations: { items: true },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async findOne(id: number) {
+    const sale = await this.salesRepository.findOne({
+      where: { id },
+      relations: { items: true },
+    });
+    if (!sale) throw new NotFoundException('Sale not found');
+    return sale;
+  }
+
+  findClients() {
+    return this.request<ClientResponse[]>('clients', 'get', '/clients');
+  }
+
+  findProducts() {
+    return this.request<ProductResponse[]>('products', 'get', '/products');
+  }
+
+  async create(dto: CreateSaleDto) {
+    this.ensureUniqueProducts(dto);
+    const client = await this.resolveClient(dto);
+    const items = await Promise.all(
+      dto.items.map(async (item) => {
+        const product = await this.getProduct(item.productId);
+        if (Number(product.quantity) < item.quantity) {
+          throw new BadRequestException(
+            `Insufficient quantity for product ${product.id}`,
+          );
+        }
+
+        const unitPrice = Number(product.price);
+        return {
+          productId: product.id,
+          productName: product.name,
+          quantity: item.quantity,
+          unitPrice,
+          lineTotal: this.money(unitPrice * item.quantity),
+        };
+      }),
+    );
+    const totalAmount = this.money(
+      items.reduce((sum, item) => sum + item.lineTotal, 0),
+    );
+    const { paidAmount, dueAmount } = this.resolvePayment(dto, totalAmount);
+    const changedItems: typeof items = [];
+
+    try {
+      for (const item of items) {
+        await this.changeProductQuantity(item.productId, -item.quantity);
+        changedItems.push(item);
+      }
+
+      return await this.dataSource.transaction(async (manager) => {
+        const sale = manager.create(Sale, {
+          clientType: dto.clientType,
+          clientId: client.id,
+          clientName: client.name,
+          clientPhone: client.phone,
+          paymentStatus: dto.paymentStatus,
+          totalAmount,
+          paidAmount,
+          dueAmount,
+          items,
+        });
+        return manager.save(sale);
+      });
+    } catch (error) {
+      await Promise.all(
+        changedItems.map((item) =>
+          this.changeProductQuantity(item.productId, item.quantity),
+        ),
+      );
+      throw error;
+    }
+  }
+
+  private async resolveClient(dto: CreateSaleDto) {
+    if (dto.clientType === ClientType.ONE_TIME) {
+      return { id: null, name: dto.clientName!, phone: dto.clientPhone! };
+    }
+
+    if (!dto.clientId) {
+      throw new BadRequestException(
+        'clientId is required for a regular client',
+      );
+    }
+    const client = await this.request<ClientResponse>(
+      'clients',
+      'get',
+      `/clients/${dto.clientId}`,
+    );
+    return { id: client.id, name: client.fullName, phone: client.phone };
+  }
+
+  private resolvePayment(dto: CreateSaleDto, totalAmount: number) {
+    if (dto.paymentStatus === PaymentStatus.FULLY_PAID) {
+      return { paidAmount: totalAmount, dueAmount: 0 };
+    }
+    if (dto.paymentStatus === PaymentStatus.ON_CREDIT) {
+      return { paidAmount: 0, dueAmount: totalAmount };
+    }
+
+    const paidAmount = this.money(dto.paidAmount ?? 0);
+    if (paidAmount <= 0 || paidAmount >= totalAmount) {
+      throw new BadRequestException(
+        'Partial payment must be greater than zero and less than the total amount',
+      );
+    }
+    return { paidAmount, dueAmount: this.money(totalAmount - paidAmount) };
+  }
+
+  private ensureUniqueProducts(dto: CreateSaleDto) {
+    const productIds = dto.items.map((item) => item.productId);
+    if (new Set(productIds).size !== productIds.length) {
+      throw new BadRequestException(
+        'Each product can be included only once in a sale',
+      );
+    }
+  }
+
+  private getProduct(id: number) {
+    return this.request<ProductResponse>('products', 'get', `/products/${id}`);
+  }
+
+  private changeProductQuantity(id: number, delta: number) {
+    return this.request('products', 'patch', `/products/${id}/quantity`, {
+      delta,
+    });
+  }
+
+  private async request<T>(
+    service: 'clients' | 'products',
+    method: 'get' | 'patch',
+    path: string,
+    data?: unknown,
+  ): Promise<T> {
+    const isClientsService = service === 'clients';
+    const baseUrl = this.configService.get<string>(
+      isClientsService ? 'CLIENTS_SERVICE_URL' : 'PRODUCTS_SERVICE_URL',
+      isClientsService ? 'http://localhost:3011' : 'http://localhost:3012',
+    );
+
+    try {
+      const response = await firstValueFrom(
+        this.httpService.request({
+          method,
+          url: `${baseUrl}${path}`,
+          data,
+          validateStatus: () => true,
+        }),
+      );
+      if (response.status >= 200 && response.status < 300) {
+        return response.data as T;
+      }
+
+      const message = this.errorMessage(response.data);
+      if (response.status === 404) throw new NotFoundException(message);
+      throw new BadRequestException(message);
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException
+      ) {
+        throw error;
+      }
+      throw new BadGatewayException(
+        `${isClientsService ? 'Clients' : 'Products'} service unavailable`,
+      );
+    }
+  }
+
+  private errorMessage(data: unknown) {
+    if (typeof data === 'object' && data !== null && 'message' in data) {
+      const message = (data as { message?: unknown }).message;
+      return Array.isArray(message) ? message.join(', ') : String(message);
+    }
+    return 'Service request failed';
+  }
+
+  private money(value: number) {
+    return Math.round((value + Number.EPSILON) * 100) / 100;
+  }
+}

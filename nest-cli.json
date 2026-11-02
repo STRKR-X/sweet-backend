@@ -12,6 +12,15 @@
             "compilerOptions": {
                 "tsConfigPath": "apps/products-service/tsconfig.build.json"
             }
+        },
+        "sales-service": {
+            "type": "application",
+            "root": "apps/sales-service",
+            "entryFile": "main",
+            "sourceRoot": "apps/sales-service/src",
+            "compilerOptions": {
+                "tsConfigPath": "apps/sales-service/tsconfig.build.json"
+            }
         }
     }
 }
