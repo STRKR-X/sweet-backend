@@ -1,7 +1,7 @@
 const path = require('node:path');
 
 const app = (name) => ({
-  name,
+  name: `sweet-${name}`,
   cwd: path.join(__dirname, 'apps', name),
   script: 'dist/main.js',
   env: { NODE_ENV: 'production' },
