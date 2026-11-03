@@ -1,11 +1,15 @@
 import { All, Controller, HttpStatus, Req, Res } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
+import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { firstValueFrom } from 'rxjs';
 
 @Controller('sales')
 export class SalesController {
-  constructor(private readonly httpService: HttpService) {}
+  constructor(
+    private readonly httpService: HttpService,
+    private readonly configService: ConfigService,
+  ) {}
 
   @All()
   proxyRoot(@Req() req: Request, @Res() res: Response) {
@@ -19,7 +23,11 @@ export class SalesController {
 
   private async forward(req: Request, res: Response) {
     const path = req.originalUrl.replace(/^\/api\/sales\/?/, '');
-    const url = `http://localhost:3015/sales${path ? `/${path}` : ''}`;
+    const baseUrl = this.configService.get<string>(
+      'SALES_SERVICE_URL',
+      'http://localhost:3015',
+    );
+    const url = `${baseUrl}/sales${path ? `/${path}` : ''}`;
 
     try {
       const response = await firstValueFrom(

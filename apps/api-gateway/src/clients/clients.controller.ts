@@ -1,11 +1,15 @@
 import { Controller, All, Req, Res, HttpStatus } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios'; // Boshqa service'ga HTTP so'rov yuborish uchun
+import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express'; // Request va Response larning TS tiplari
 import { firstValueFrom } from 'rxjs';
 
 @Controller('clients')
 export class ClientsController {
-  constructor(private readonly httpService: HttpService) {}
+  constructor(
+    private readonly httpService: HttpService,
+    private readonly configService: ConfigService,
+  ) {}
 
   @All() // /api/clients uchun
   async proxyRoot(@Req() req: Request, @Res() res: Response) {
@@ -19,7 +23,11 @@ export class ClientsController {
 
   private async forward(req: Request, res: Response) {
     const path = req.originalUrl.replace(/^\/api\/clients\/?/, '');
-    const url = `http://localhost:3011/clients${path ? `/${path}` : ''}`;
+    const baseUrl = this.configService.get<string>(
+      'CLIENTS_SERVICE_URL',
+      'http://localhost:3011',
+    );
+    const url = `${baseUrl}/clients${path ? `/${path}` : ''}`;
 
     try {
       const response = await firstValueFrom(
