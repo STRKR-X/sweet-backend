@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build:all": "npm --prefix apps/api-gateway run build && npm --prefix apps/clients-service run build && npm --prefix apps/products-service run build && npm --prefix apps/production-service run build && npm --prefix apps/finance-service run build && npm --prefix apps/sales-service run build"
   },
   "keywords": [],
   "author": "",

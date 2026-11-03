@@ -4,6 +4,42 @@
     "monorepo": true,
     "root": "apps/products-service",
     "projects": {
+        "api-gateway": {
+            "type": "application",
+            "root": "apps/api-gateway",
+            "entryFile": "main",
+            "sourceRoot": "apps/api-gateway/src",
+            "compilerOptions": {
+                "tsConfigPath": "apps/api-gateway/tsconfig.build.json"
+            }
+        },
+        "clients-service": {
+            "type": "application",
+            "root": "apps/clients-service",
+            "entryFile": "main",
+            "sourceRoot": "apps/clients-service/src",
+            "compilerOptions": {
+                "tsConfigPath": "apps/clients-service/tsconfig.build.json"
+            }
+        },
+        "production-service": {
+            "type": "application",
+            "root": "apps/production-service",
+            "entryFile": "main",
+            "sourceRoot": "apps/production-service/src",
+            "compilerOptions": {
+                "tsConfigPath": "apps/production-service/tsconfig.build.json"
+            }
+        },
+        "finance-service": {
+            "type": "application",
+            "root": "apps/finance-service",
+            "entryFile": "main",
+            "sourceRoot": "apps/finance-service/src",
+            "compilerOptions": {
+                "tsConfigPath": "apps/finance-service/tsconfig.build.json"
+            }
+        },
         "products-service": {
             "type": "application",
             "root": "apps/products-service",
