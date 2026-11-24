@@ -5,6 +5,8 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
+import { basename, join } from 'node:path';
+import { existsSync, unlinkSync } from 'node:fs';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { Product } from './entities/product.entity';
@@ -22,8 +24,10 @@ export class ProductsService {
     private readonly dataSource: DataSource,
   ) {}
 
-  async create(dto: CreateProductDto) {
-    return this.productRepository.save(this.productRepository.create(dto));
+  async create(dto: CreateProductDto, imageUrl?: string) {
+    return this.productRepository.save(
+      this.productRepository.create({ ...dto, imageUrl: imageUrl ?? null }),
+    );
   }
 
   findAll() {
@@ -40,8 +44,8 @@ export class ProductsService {
     return product;
   }
 
-  async update(id: number, dto: UpdateProductDto) {
-    return this.dataSource.transaction(async (manager) => {
+  async update(id: number, dto: UpdateProductDto, imageUrl?: string) {
+    const previousImageUrl = await this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(Product);
       const historyRepository = manager.getRepository(ProductPriceHistory);
 
@@ -64,9 +68,17 @@ export class ProductsService {
         );
       }
 
+      const oldImageUrl = product.imageUrl;
       Object.assign(product, dto);
-      return repository.save(product);
+      if (imageUrl !== undefined) product.imageUrl = imageUrl;
+      await repository.save(product);
+      return oldImageUrl;
     });
+
+    if (imageUrl !== undefined && previousImageUrl !== imageUrl) {
+      this.removeImageFile(previousImageUrl);
+    }
+    return this.findOne(id);
   }
 
   async adjustQuantity(id: number, delta: number) {
@@ -104,6 +116,18 @@ export class ProductsService {
   async remove(id: number) {
     const product = await this.findOne(id);
     await this.productRepository.remove(product);
+    this.removeImageFile(product.imageUrl);
     return { message: 'Product deleted was successfully' };
+  }
+
+  private removeImageFile(imageUrl: string | null) {
+    if (!imageUrl) return;
+    const filePath = join(
+      process.cwd(),
+      'uploads',
+      'products',
+      basename(imageUrl),
+    );
+    if (existsSync(filePath)) unlinkSync(filePath);
   }
 }

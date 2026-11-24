@@ -29,15 +29,21 @@ export class ProductsController {
     );
     const url = `${baseUrl}/products${path ? `/${path}` : ''}`;
 
+    const isMultipart = Boolean(req.is('multipart/form-data'));
+    const contentType = req.headers['content-type'];
+
     try {
       const response = await firstValueFrom(
         this.httpService.request({
           method: req.method,
           url,
           params: req.query,
-          data: req.body,
+          data: isMultipart ? req : req.body,
           headers: {
-            'Content-Type': req.headers['content-type'] ?? 'application/json',
+            'Content-Type': contentType ?? 'application/json',
+            ...(isMultipart && req.headers['content-length']
+              ? { 'Content-Length': req.headers['content-length'] }
+              : {}),
           },
           validateStatus: () => true,
         }),

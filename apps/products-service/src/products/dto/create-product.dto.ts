@@ -6,6 +6,7 @@ import {
   IsOptional,
   MaxLength,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateProductDto {
   @IsString()
@@ -13,6 +14,7 @@ export class CreateProductDto {
   @MaxLength(150)
   name!: string;
 
+  @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   price!: number;

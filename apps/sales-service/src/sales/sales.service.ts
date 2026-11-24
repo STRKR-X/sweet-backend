@@ -11,6 +11,7 @@ import { firstValueFrom } from 'rxjs';
 import { DataSource, Repository } from 'typeorm';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { ClientType, PaymentStatus, Sale } from './entities/sale.entity';
+import { SaleItem } from './entities/sale-item.entity';
 
 type ClientResponse = { id: number; fullName: string; phone: string | null };
 type ProductResponse = {
@@ -55,6 +56,97 @@ export class SalesService {
   }
 
   async create(dto: CreateSaleDto) {
+    const prepared = await this.prepareSale(dto);
+    const appliedChanges = await this.applyStockChanges(
+      prepared.items.map((item) => ({
+        productId: item.productId,
+        delta: -item.quantity,
+      })),
+    );
+
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const salesRepository = manager.getRepository(Sale);
+        const itemsRepository = manager.getRepository(SaleItem);
+        const sale = await salesRepository.save(
+          salesRepository.create(prepared.sale),
+        );
+        const items = await itemsRepository.save(
+          prepared.items.map((item) =>
+            itemsRepository.create({ ...item, saleId: sale.id }),
+          ),
+        );
+        return { ...sale, items };
+      });
+    } catch (error) {
+      await this.rollbackStockChanges(appliedChanges);
+      throw error;
+    }
+  }
+
+  async update(id: number, dto: CreateSaleDto) {
+    const currentSale = await this.findOne(id);
+    const restored = await this.applyStockChanges(
+      currentSale.items.map((item) => ({
+        productId: item.productId,
+        delta: Number(item.quantity),
+      })),
+    );
+
+    try {
+      const prepared = await this.prepareSale(dto);
+      const deducted = await this.applyStockChanges(
+        prepared.items.map((item) => ({
+          productId: item.productId,
+          delta: -item.quantity,
+        })),
+      );
+
+      try {
+        return await this.dataSource.transaction(async (manager) => {
+          const salesRepository = manager.getRepository(Sale);
+          const itemsRepository = manager.getRepository(SaleItem);
+          const sale = await salesRepository.findOneByOrFail({ id });
+
+          Object.assign(sale, prepared.sale);
+          await salesRepository.save(sale);
+          await itemsRepository.delete({ saleId: id });
+          const items = await itemsRepository.save(
+            prepared.items.map((item) =>
+              itemsRepository.create({ ...item, saleId: id }),
+            ),
+          );
+          return { ...sale, items };
+        });
+      } catch (error) {
+        await this.rollbackStockChanges(deducted);
+        throw error;
+      }
+    } catch (error) {
+      await this.rollbackStockChanges(restored);
+      throw error;
+    }
+  }
+
+  async remove(id: number) {
+    const sale = await this.findOne(id);
+    const restored = await this.applyStockChanges(
+      sale.items.map((item) => ({
+        productId: item.productId,
+        delta: Number(item.quantity),
+      })),
+    );
+
+    try {
+      await this.salesRepository.remove(sale);
+      return { message: 'Sale deleted successfully' };
+    } catch (error) {
+      await this.rollbackStockChanges(restored);
+      throw error;
+    }
+  }
+
+  private async prepareSale(dto: CreateSaleDto) {
     this.ensureUniqueProducts(dto);
     const client = await this.resolveClient(dto);
     const items = await Promise.all(
@@ -65,7 +157,6 @@ export class SalesService {
             `Insufficient quantity for product ${product.id}`,
           );
         }
-
         const unitPrice = Number(product.price);
         return {
           productId: product.id,
@@ -80,36 +171,46 @@ export class SalesService {
       items.reduce((sum, item) => sum + item.lineTotal, 0),
     );
     const { paidAmount, dueAmount } = this.resolvePayment(dto, totalAmount);
-    const changedItems: typeof items = [];
 
+    return {
+      sale: {
+        clientType: dto.clientType,
+        clientId: client.id,
+        clientName: client.name,
+        clientPhone: client.phone,
+        paymentStatus: dto.paymentStatus,
+        totalAmount,
+        paidAmount,
+        dueAmount,
+      },
+      items,
+    };
+  }
+
+  private async applyStockChanges(
+    changes: Array<{ productId: number; delta: number }>,
+  ) {
+    const applied: Array<{ productId: number; delta: number }> = [];
     try {
-      for (const item of items) {
-        await this.changeProductQuantity(item.productId, -item.quantity);
-        changedItems.push(item);
+      for (const change of changes) {
+        await this.changeProductQuantity(change.productId, change.delta);
+        applied.push(change);
       }
-
-      return await this.dataSource.transaction(async (manager) => {
-        const sale = manager.create(Sale, {
-          clientType: dto.clientType,
-          clientId: client.id,
-          clientName: client.name,
-          clientPhone: client.phone,
-          paymentStatus: dto.paymentStatus,
-          totalAmount,
-          paidAmount,
-          dueAmount,
-          items,
-        });
-        return manager.save(sale);
-      });
+      return applied;
     } catch (error) {
-      await Promise.all(
-        changedItems.map((item) =>
-          this.changeProductQuantity(item.productId, item.quantity),
-        ),
-      );
+      await this.rollbackStockChanges(applied);
       throw error;
     }
+  }
+
+  private async rollbackStockChanges(
+    changes: Array<{ productId: number; delta: number }>,
+  ) {
+    await Promise.all(
+      changes.map((change) =>
+        this.changeProductQuantity(change.productId, -change.delta),
+      ),
+    );
   }
 
   private async resolveClient(dto: CreateSaleDto) {

@@ -8,24 +8,66 @@ import {
   Delete,
   ParseIntPipe,
   Put,
+  Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { existsSync, mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { extname, join } from 'node:path';
+import type { Response } from 'express';
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { AdjustProductQuantityDto } from './dto/adjust-product-quantity.dto';
+
+type UploadedImage = { filename: string };
+
+const productImagesDirectory = join(process.cwd(), 'uploads', 'products');
+if (!existsSync(productImagesDirectory)) {
+  mkdirSync(productImagesDirectory, { recursive: true });
+}
+
+const productImageUploadOptions = {
+  storage: diskStorage({
+    destination: productImagesDirectory,
+    filename: (_request, file, callback) =>
+      callback(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`),
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (
+    _request: unknown,
+    file: { mimetype: string },
+    callback: (error: Error | null, acceptFile: boolean) => void,
+  ) => {
+    const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    callback(null, allowedMimeTypes.includes(file.mimetype));
+  },
+};
 
 @Controller('products')
 export class ProductsController {
   constructor(private readonly productsService: ProductsService) {}
 
   @Post()
-  create(@Body() dto: CreateProductDto) {
-    return this.productsService.create(dto);
+  @UseInterceptors(FileInterceptor('image', productImageUploadOptions))
+  create(@Body() dto: CreateProductDto, @UploadedFile() image?: UploadedImage) {
+    return this.productsService.create(dto, this.imageUrl(image));
   }
 
   @Get()
   findAll() {
     return this.productsService.findAll();
+  }
+
+  @Get('images/:filename')
+  getImage(@Param('filename') filename: string, @Res() response: Response) {
+    return response.sendFile(filename, {
+      root: productImagesDirectory,
+      dotfiles: 'deny',
+    });
   }
 
   @Get(':id')
@@ -39,8 +81,13 @@ export class ProductsController {
   }
 
   @Patch(':id')
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateProductDto) {
-    return this.productsService.update(id, dto);
+  @UseInterceptors(FileInterceptor('image', productImageUploadOptions))
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateProductDto,
+    @UploadedFile() image?: UploadedImage,
+  ) {
+    return this.productsService.update(id, dto, this.imageUrl(image));
   }
 
   @Patch(':id/quantity')
@@ -52,15 +99,21 @@ export class ProductsController {
   }
 
   @Put(':id')
+  @UseInterceptors(FileInterceptor('image', productImageUploadOptions))
   replace(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: CreateProductDto,
+    @UploadedFile() image?: UploadedImage,
   ) {
-    return this.productsService.update(id, dto);
+    return this.productsService.update(id, dto, this.imageUrl(image));
   }
 
   @Delete(':id')
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.remove(id);
+  }
+
+  private imageUrl(image?: UploadedImage) {
+    return image ? `/api/products/images/${image.filename}` : undefined;
   }
 }
