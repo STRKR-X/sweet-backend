@@ -1,139 +1,33 @@
-# Sweet System — UI uchun API qo‘llanma
+# UI API qo‘llanmasi
 
-## Asosiy manzil
-
-| Muhit | Base URL |
-|---|---|
-| Production | `https://sweetsystem.farsoft.uz/api` |
-| Lokal | `http://localhost:3010/api` |
-
-UI faqat API Gateway (`/api`) orqali murojaat qiladi. Barcha JSON so‘rovlari uchun `Content-Type: application/json` ishlating.
-
-## Mijozlar
-
-| Method | Route | Vazifa |
-|---|---|---|
-| `GET` | `/clients` | Mijozlar ro‘yxati |
-| `GET` | `/clients/:id` | Bitta mijoz |
-| `POST` | `/clients` | Yaratish |
-| `PATCH` / `PUT` | `/clients/:id` | Tahrirlash |
-| `DELETE` | `/clients/:id` | O‘chirish |
-
-```json
-{
-  "fullName": "Ali Valiyev",
-  "phone": "+998901234567",
-  "address": "Toshkent"
-}
-```
-
-## Mahsulotlar
-
-| Method | Route | Vazifa |
-|---|---|---|
-| `GET` | `/products` | Mahsulotlar ro‘yxati |
-| `GET` | `/products/:id` | Bitta mahsulot |
-| `POST` | `/products` | Yaratish, rasm bilan bo‘lishi mumkin |
-| `PATCH` / `PUT` | `/products/:id` | Tahrirlash, rasm bilan bo‘lishi mumkin |
-| `PATCH` | `/products/:id/quantity` | Qoldiqni o‘zgartirish |
-| `GET` | `/products/:id/price-history` | Narx tarixi |
-| `GET` | `/products/images/:filename` | Rasmni olish |
-| `DELETE` | `/products/:id` | O‘chirish |
-
-### Rasm bilan yaratish yoki tahrirlash
-
-`POST`, `PATCH` va `PUT` da `multipart/form-data` yuboring. Fayl maydoni **`image`** deb nomlanadi.
-
-| Maydon | Turi | Majburiyligi |
-|---|---|---|
-| `name` | text | Yaratishda majburiy |
-| `price` | number/text | Yaratishda majburiy |
-| `description` | text | Ixtiyoriy |
-| `image` | fayl | Ixtiyoriy |
-
-Qo‘llab-quvvatlanadigan rasm formatlari: JPEG, PNG, WebP. Maksimal hajm: 5 MB.
-
-Javob namunasi:
-
-```json
-{
-  "id": 1,
-  "name": "Tort",
-  "quantity": "12.000",
-  "price": "85000.00",
-  "description": "1 kg",
-  "imageUrl": "/api/products/images/0f5d0eaa-0000-0000-0000-000000000000.jpg"
-}
-```
-
-Frontend rasmni ko‘rsatishda domenni `imageUrl` bilan birlashtiradi:
-
-```text
-https://sweetsystem.farsoft.uz/api/products/images/...
-```
-
-Rasm o‘zgartirilsa eski fayl o‘chiriladi. `image` yuborilmasa, mavjud rasm saqlanib qoladi.
-
-### Qoldiq
-
-```json
-PATCH /products/1/quantity
-{ "delta": 2.5 }
-```
-
-`delta` musbat bo‘lsa qoldiq oshadi, manfiy bo‘lsa kamayadi. Qoldiq manfiy bo‘lishi mumkin emas.
-
-## Ishlab chiqarish
-
-| Method | Route | Vazifa |
-|---|---|---|
-| `GET` | `/productions` | Ro‘yxat |
-| `GET` | `/productions/products` | Mahsulot selecti uchun |
-| `POST` | `/productions` | Ishlab chiqarish yaratish |
-| `PUT` | `/productions/:id` | Tahrirlash |
-| `DELETE` | `/productions/:id` | O‘chirish |
-
-```json
-{ "productId": 1, "quantity": 10.5 }
-```
-
-Production yaratish mahsulot qoldig‘ini oshiradi.
-
-## Moliya
-
-| Method | Route | Vazifa |
-|---|---|---|
-| `GET` | `/finance` | Ro‘yxat |
-| `GET` | `/finance/clients` | Mijozlar selecti uchun |
-| `GET` | `/finance/clients/:clientId/balance` | Mijoz balansi |
-| `POST` | `/finance` | Yozuv yaratish |
-| `PUT` | `/finance/:id` | Tahrirlash |
-| `DELETE` | `/finance/:id` | O‘chirish |
-
-```json
-{
-  "clientId": 1,
-  "direction": "CLIENT_OWES_US",
-  "amount": 120000,
-  "note": "Qarz savdo"
-}
-```
-
-`direction`: `CLIENT_OWES_US` yoki `WE_OWE_CLIENT`.
+Ushbu hujjat UI dasturchilari uchun savdolar va mahsulotlar bilan ishlashdagi amaldagi API imkoniyatlarini tushuntiradi.
 
 ## Savdolar
 
 | Method | Route | Vazifa |
 |---|---|---|
-| `GET` | `/sales` | Savdolar ro‘yxati |
-| `GET` | `/sales/:id` | Bitta savdo va `items`lari |
-| `GET` | `/sales/clients` | Doimiy mijoz selecti uchun |
-| `GET` | `/sales/products` | Mahsulot selecti uchun |
-| `POST` | `/sales` | Savdo yaratish |
-| `PUT` | `/sales/:id` | Savdoni tahrirlash |
-| `DELETE` | `/sales/:id` | Savdoni o‘chirish |
+| `GET` | `/api/sales` | Savdolar ro‘yxati, `items` va `returns` bilan |
+| `GET` | `/api/sales/:id` | Bitta savdo va uning qolgan mahsulotlari |
+| `GET` | `/api/sales/clients` | Doimiy mijoz selecti uchun |
+| `GET` | `/api/sales/products` | Savdo yaratish uchun mahsulotlar |
+| `POST` | `/api/sales` | Savdo yaratish |
+| `PUT` | `/api/sales/:id` | Savdoni to‘liq tahrirlash |
+| `POST` | `/api/sales/:id/returns` | Savdodan tovar qaytarish |
+| `DELETE` | `/api/sales/:id` | Savdoni o‘chirish |
 
-### Doimiy mijoz bilan savdo
+### Bir savdoda bir nechta mahsulot
+
+Savdo yaratish va tahrirlashda `items` massivini yuboring. Har bir elementda
+`productId` va `quantity` bo'ladi. Bitta mahsulotni massivga faqat bir marta
+kiriting.
+
+`quantity` 0.001 dan kam bo‘lmasligi va uchta kasr xonasidan oshmasligi kerak.
+`REGULAR` mijoz uchun `clientId`, `ONE_TIME` mijoz uchun `clientName` va
+`clientPhone` majburiy. To‘lov holatlari: `FULLY_PAID`, `PARTIALLY_PAID`,
+`ON_CREDIT`. `PARTIALLY_PAID` holatida `paidAmount` 0 dan katta va jami
+summadan kichik bo‘lishi kerak.
+
+Savdo namunasi:
 
 ```json
 {
@@ -148,41 +42,134 @@ Production yaratish mahsulot qoldig‘ini oshiradi.
 }
 ```
 
-### Martalik mijoz bilan savdo
+### Tovarni qaytarish
+
+`POST /api/sales/:id/returns`
+
+`:id` — qaytarilayotgan savdo identifikatori. UI avval tanlangan savdoni
+`GET /api/sales/:id` orqali olib, qaytarish formasida faqat shu savdoning
+qolgan `items` larini ko'rsatsin. Ombordagi barcha mahsulotlar ro'yxatini
+ko'rsatmasin.
 
 ```json
 {
-  "clientType": "ONE_TIME",
-  "clientName": "Madina Karimova",
-  "clientPhone": "+998901112233",
-  "items": [{ "productId": 1, "quantity": 1 }],
-  "paymentStatus": "ON_CREDIT"
+  "items": [
+    { "productId": 12, "quantity": 2 },
+    { "productId": 19, "quantity": 0.5 }
+  ]
 }
 ```
 
-| Maydon | Ruxsat etilgan qiymatlar |
-|---|---|
-| `clientType` | `REGULAR`, `ONE_TIME` |
-| `paymentStatus` | `FULLY_PAID`, `PARTIALLY_PAID`, `ON_CREDIT` |
+Qaytariladigan miqdor savdoda qolgan miqdordan katta bo'la olmaydi. Muvaffaqiyatli
+qaytarish omborga mahsulotni qaytaradi, asl savdodagi mahsulot miqdorini va
+`totalAmount`, `paidAmount`, `dueAmount` qiymatlarini kamaytiradi. Javobda
+yangilangan `sale` va yaratilgan `return` qaytadi.
 
-`REGULAR` uchun `clientId` majburiy. `ONE_TIME` uchun `clientName` va `clientPhone` majburiy.
+Qaytarish qoidalari:
 
-`PARTIALLY_PAID` uchun `paidAmount` majburiy; u `0` dan katta va jami summadan kichik bo‘lishi kerak. `totalAmount`, `paidAmount`, `dueAmount`, mahsulot nomi hamda narxi backendda hisoblanadi.
+- Kamida bitta mahsulot yuboriladi va bir mahsulot faqat bir marta ko‘rsatiladi.
+- Qaytarish miqdori savdoda qolgan miqdordan katta bo‘la olmaydi.
+- Savdoga kirmagan mahsulotni qaytarish mumkin emas.
+- Muvaffaqiyatdan so‘ng `sale.items` qolgan sotilgan miqdorni, `sale.returns`
+  esa barcha qaytarishlar tarixini beradi.
 
-### Savdoni tahrirlash/o‘chirish
-
-`PUT /sales/:id` ga `POST /sales` dagidek to‘liq body yuboring. Backend eski savdo miqdorini omborga qaytaradi, keyin yangi savdo miqdorini ayiradi.
-
-`DELETE /sales/:id` savdoni o‘chiradi va undagi mahsulotlar miqdorini omborga qaytaradi.
-
-## Xatoliklar
+Qaytarish javobi namunasi:
 
 ```json
 {
-  "statusCode": 400,
-  "message": "Product quantity cannot be below zero",
-  "error": "Bad Request"
+  "sale": {
+    "id": 25,
+    "totalAmount": 120000,
+    "paidAmount": 70000,
+    "dueAmount": 50000,
+    "paymentStatus": "PARTIALLY_PAID",
+    "items": [],
+    "returns": []
+  },
+  "return": {
+    "id": 7,
+    "saleId": 25,
+    "totalAmount": 30000,
+    "items": [{ "productId": 12, "quantity": 2, "unitPrice": 15000 }]
+  }
 }
 ```
 
-Asosiy javob kodlari: `200`, `201`, `400`, `404`, `502`.
+### Savdoni tahrirlash
+
+`PUT /api/sales/:id`
+
+Savdo yaratishda yuboriladigan ma’lumotlar formati bilan savdoni to‘liq yangilaydi. UI tahrirlash oynasini joriy savdo ma’lumotlari bilan to‘ldirsin va foydalanuvchi saqlagandan so‘ng so‘rov yuborsin.
+
+Muhim: backend eski savdodagi mahsulot miqdorini omborga qaytaradi, keyin yangilangan savdo miqdorini qaytadan ayiradi. Shuning uchun UI miqdorlar, mahsulotlar va to‘lov turidagi o‘zgarishlarni bitta `PUT` so‘rovida yuborishi kerak.
+
+Tavsiya etilgan UI oqimi:
+
+1. Savdolar ro‘yxati va savdo kartasida **Tahrirlash** tugmasini ko‘rsating.
+2. Tahrirlash formasida mavjud qiymatlarni oldindan to‘ldiring.
+3. Saqlash vaqtida tugmani bloklang va yuklanish holatini ko‘rsating.
+4. Muvaffaqiyatdan so‘ng ro‘yxat, savdo kartasi va qoldiq bilan bog‘liq ko‘rsatkichlarni yangilang.
+5. API xatosini foydalanuvchiga tushunarli qilib chiqaring.
+
+### Savdoni o‘chirish
+
+`DELETE /api/sales/:id`
+
+Savdoni o‘chiradi. Backend o‘chirilgan savdodagi barcha mahsulot miqdorini omborga qaytaradi.
+
+Tavsiya etilgan UI oqimi:
+
+1. Savdolar ro‘yxati va savdo kartasida **O‘chirish** tugmasini ko‘rsating.
+2. O‘chirishdan oldin tasdiqlash oynasini chiqaring: `Savdoni o‘chirishni tasdiqlaysizmi?`
+3. So‘rov davomida tugmalarni bloklang.
+4. Muvaffaqiyatdan so‘ng savdoni ro‘yxatdan olib tashlang va bog‘liq ko‘rsatkichlarni yangilang.
+5. Xato bo‘lsa, savdoni ro‘yxatdan olib tashlamang va xabarni ko‘rsating.
+
+## Mahsulot rasmlari
+
+Mahsulot yaratish va tahrirlashda rasm yuborish mumkin. Fayl oddiy JSON emas, `multipart/form-data` orqali yuboriladi.
+
+### Mahsulot yaratish
+
+`POST /api/products`
+
+### Mahsulotni qisman tahrirlash
+
+`PATCH /api/products/:id`
+
+### Mahsulotni to‘liq yangilash
+
+`PUT /api/products/:id`
+
+Rasm yuborish uchun forma maydoni `image` deb nomlanadi.
+
+```text
+name: Tort
+price: 85000
+description: 1 kg
+image: <fayl>
+```
+
+Qo‘llab-quvvatlanadigan formatlar: JPEG, PNG va WebP. Fayl hajmi 5 MB dan oshmasligi kerak.
+
+API javobida rasm manzili `imageUrl` maydonida qaytadi. UI mahsulot kartasi va jadvalida shu manzilni ishlatsin. `imageUrl` bo‘lmasa, placeholder ko‘rsating.
+
+Rasmni brauzerda olish uchun:
+
+`GET /api/products/images/:filename`
+
+### Rasm bilan ishlash bo‘yicha UI talablari
+
+1. Mahsulot yaratish va tahrirlash formasiga `image` fayl maydonini qo‘shing.
+2. Foydalanuvchi tanlagan rasmning previewini saqlashdan oldin ko‘rsating.
+3. Tahrirlash formasida mavjud `imageUrl` ni ko‘rsating.
+4. Yangi rasm tanlansa, u previewda avvalgisining o‘rnini egallasin.
+5. Yuklanish jarayonida indikator va xatolik bo‘lsa aniq xabar chiqaring.
+6. Rasm almashtirilganda backend eski rasmni avtomatik o‘chiradi; UI alohida o‘chirish so‘rovi yubormaydi.
+
+## Umumiy talablar
+
+- Muvaffaqiyatli amal yakunlangach ma’lumotlarni sahifani to‘liq yangilamasdan yangilang.
+- Yuklanish, bo‘sh holat va xatolik holatlarini barcha tegishli ekranlarda ko‘rsating.
+- Savdoni o‘chirish kabi qaytarib bo‘lmaydigan amallar uchun tasdiqlash oynasidan foydalaning.
+- API javobidagi validatsiya xabarlarini foydalanuvchiga tushunarli shaklda chiqaring.

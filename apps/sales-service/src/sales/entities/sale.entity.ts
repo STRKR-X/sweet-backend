@@ -7,6 +7,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { SaleItem } from './sale-item.entity';
+import { SaleReturn } from './sale-return.entity';
 
 export enum ClientType {
   REGULAR = 'REGULAR',
@@ -50,6 +51,9 @@ export class Sale {
 
   @OneToMany(() => SaleItem, (item) => item.sale, { cascade: true })
   items!: SaleItem[];
+
+  @OneToMany(() => SaleReturn, (saleReturn) => saleReturn.sale)
+  returns!: SaleReturn[];
 
   @CreateDateColumn()
   createdAt!: Date;

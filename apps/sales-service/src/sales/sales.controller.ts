@@ -9,6 +9,7 @@ import {
   Put,
 } from '@nestjs/common';
 import { CreateSaleDto } from './dto/create-sale.dto';
+import { CreateSaleReturnDto } from './dto/create-sale-return.dto';
 import { SalesService } from './sales.service';
 
 @Controller('sales')
@@ -20,11 +21,16 @@ export class SalesController {
     return this.salesService.create(dto);
   }
 
-  @Put(':id')
-  update(
+  @Post(':id/returns')
+  createReturn(
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: CreateSaleDto,
+    @Body() dto: CreateSaleReturnDto,
   ) {
+    return this.salesService.createReturn(id, dto);
+  }
+
+  @Put(':id')
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: CreateSaleDto) {
     return this.salesService.update(id, dto);
   }
 

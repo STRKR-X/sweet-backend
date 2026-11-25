@@ -10,8 +10,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { firstValueFrom } from 'rxjs';
 import { DataSource, Repository } from 'typeorm';
 import { CreateSaleDto } from './dto/create-sale.dto';
+import { CreateSaleReturnDto } from './dto/create-sale-return.dto';
 import { ClientType, PaymentStatus, Sale } from './entities/sale.entity';
 import { SaleItem } from './entities/sale-item.entity';
+import { SaleReturn } from './entities/sale-return.entity';
+import { SaleReturnItem } from './entities/sale-return-item.entity';
 
 type ClientResponse = { id: number; fullName: string; phone: string | null };
 type ProductResponse = {
@@ -33,7 +36,7 @@ export class SalesService {
 
   findAll() {
     return this.salesRepository.find({
-      relations: { items: true },
+      relations: { items: true, returns: { items: true } },
       order: { createdAt: 'DESC' },
     });
   }
@@ -41,7 +44,7 @@ export class SalesService {
   async findOne(id: number) {
     const sale = await this.salesRepository.findOne({
       where: { id },
-      relations: { items: true },
+      relations: { items: true, returns: { items: true } },
     });
     if (!sale) throw new NotFoundException('Sale not found');
     return sale;
@@ -77,6 +80,138 @@ export class SalesService {
           ),
         );
         return { ...sale, items };
+      });
+    } catch (error) {
+      await this.rollbackStockChanges(appliedChanges);
+      throw error;
+    }
+  }
+
+  async createReturn(id: number, dto: CreateSaleReturnDto) {
+    const sale = await this.findOne(id);
+    this.ensureUniqueReturnProducts(dto);
+
+    const saleItemsByProductId = new Map(
+      sale.items.map((item) => [item.productId, item]),
+    );
+    const returnedItems = dto.items.map((item) => {
+      const saleItem = saleItemsByProductId.get(item.productId);
+      if (!saleItem) {
+        throw new BadRequestException(
+          `Product ${item.productId} does not belong to sale ${id}`,
+        );
+      }
+      if (item.quantity > Number(saleItem.quantity)) {
+        throw new BadRequestException(
+          `Return quantity for product ${item.productId} exceeds the remaining sale quantity`,
+        );
+      }
+      const unitPrice = Number(saleItem.unitPrice);
+      return {
+        productId: saleItem.productId,
+        productName: saleItem.productName,
+        quantity: item.quantity,
+        unitPrice,
+        lineTotal: this.money(unitPrice * item.quantity),
+      };
+    });
+
+    const appliedChanges = await this.applyStockChanges(
+      returnedItems.map((item) => ({
+        productId: item.productId,
+        delta: item.quantity,
+      })),
+    );
+
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const salesRepository = manager.getRepository(Sale);
+        const saleItemsRepository = manager.getRepository(SaleItem);
+        const returnsRepository = manager.getRepository(SaleReturn);
+        const returnItemsRepository = manager.getRepository(SaleReturnItem);
+        const currentSale = await salesRepository.findOne({
+          where: { id },
+          relations: { items: true, returns: { items: true } },
+        });
+        if (!currentSale) throw new NotFoundException('Sale not found');
+
+        const saleItems = new Map(
+          currentSale.items.map((item) => [item.productId, item]),
+        );
+        for (const returnedItem of returnedItems) {
+          const saleItem = saleItems.get(returnedItem.productId);
+          if (!saleItem || returnedItem.quantity > Number(saleItem.quantity)) {
+            throw new BadRequestException(
+              `Return quantity for product ${returnedItem.productId} exceeds the remaining sale quantity`,
+            );
+          }
+        }
+
+        const saleReturn = await returnsRepository.save(
+          returnsRepository.create({
+            saleId: id,
+            totalAmount: this.money(
+              returnedItems.reduce((sum, item) => sum + item.lineTotal, 0),
+            ),
+          }),
+        );
+        const returnItems = await returnItemsRepository.save(
+          returnedItems.map((item) =>
+            returnItemsRepository.create({
+              ...item,
+              saleReturnId: saleReturn.id,
+            }),
+          ),
+        );
+
+        for (const returnedItem of returnedItems) {
+          const saleItem = saleItems.get(returnedItem.productId)!;
+          const remainingQuantity = this.quantity(
+            Number(saleItem.quantity) - returnedItem.quantity,
+          );
+          if (remainingQuantity === 0) {
+            await saleItemsRepository.remove(saleItem);
+          } else {
+            saleItem.quantity = remainingQuantity;
+            saleItem.lineTotal = this.money(
+              Number(saleItem.unitPrice) * remainingQuantity,
+            );
+            await saleItemsRepository.save(saleItem);
+          }
+        }
+
+        const remainingItems = await saleItemsRepository.find({
+          where: { saleId: id },
+        });
+        const totalAmount = this.money(
+          remainingItems.reduce((sum, item) => sum + Number(item.lineTotal), 0),
+        );
+        const returnedAmount = Number(saleReturn.totalAmount);
+        const paidAmount = this.money(
+          Math.max(0, Number(currentSale.paidAmount) - returnedAmount),
+        );
+        const dueAmount = this.money(Math.max(0, totalAmount - paidAmount));
+        currentSale.totalAmount = totalAmount;
+        currentSale.paidAmount = paidAmount;
+        currentSale.dueAmount = dueAmount;
+        currentSale.paymentStatus = this.paymentStatusFor(
+          totalAmount,
+          paidAmount,
+          dueAmount,
+        );
+        await salesRepository.save(currentSale);
+
+        return {
+          sale: {
+            ...currentSale,
+            items: remainingItems,
+            returns: [
+              ...currentSale.returns,
+              { ...saleReturn, items: returnItems },
+            ],
+          },
+          return: { ...saleReturn, items: returnItems },
+        };
       });
     } catch (error) {
       await this.rollbackStockChanges(appliedChanges);
@@ -257,6 +392,25 @@ export class SalesService {
     }
   }
 
+  private ensureUniqueReturnProducts(dto: CreateSaleReturnDto) {
+    const productIds = dto.items.map((item) => item.productId);
+    if (new Set(productIds).size !== productIds.length) {
+      throw new BadRequestException(
+        'Each product can be included only once in a return',
+      );
+    }
+  }
+
+  private paymentStatusFor(
+    totalAmount: number,
+    paidAmount: number,
+    dueAmount: number,
+  ) {
+    if (totalAmount === 0 || dueAmount === 0) return PaymentStatus.FULLY_PAID;
+    if (paidAmount === 0) return PaymentStatus.ON_CREDIT;
+    return PaymentStatus.PARTIALLY_PAID;
+  }
+
   private getProduct(id: number) {
     return this.request<ProductResponse>('products', 'get', `/products/${id}`);
   }
@@ -318,5 +472,9 @@ export class SalesService {
 
   private money(value: number) {
     return Math.round((value + Number.EPSILON) * 100) / 100;
+  }
+
+  private quantity(value: number) {
+    return Math.round((value + Number.EPSILON) * 1000) / 1000;
   }
 }
