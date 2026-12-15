@@ -57,6 +57,15 @@
             "compilerOptions": {
                 "tsConfigPath": "apps/sales-service/tsconfig.build.json"
             }
+        },
+        "employees-service": {
+            "type": "application",
+            "root": "apps/employees-service",
+            "entryFile": "main",
+            "sourceRoot": "apps/employees-service/src",
+            "compilerOptions": {
+                "tsConfigPath": "apps/employees-service/tsconfig.build.json"
+            }
         }
     }
 }

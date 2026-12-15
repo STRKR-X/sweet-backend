@@ -54,6 +54,11 @@ export class SalesController {
     return this.salesService.findProducts();
   }
 
+  @Get('products/barcode/:barcode')
+  findProductByBarcode(@Param('barcode') barcode: string) {
+    return this.salesService.findProductByBarcode(barcode);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.salesService.findOne(id);

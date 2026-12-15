@@ -20,6 +20,7 @@ type ClientResponse = { id: number; fullName: string; phone: string | null };
 type ProductResponse = {
   id: number;
   name: string;
+  barcode: string | null;
   price: number | string;
   quantity: number | string;
 };
@@ -56,6 +57,14 @@ export class SalesService {
 
   findProducts() {
     return this.request<ProductResponse[]>('products', 'get', '/products');
+  }
+
+  findProductByBarcode(barcode: string) {
+    return this.request<ProductResponse>(
+      'products',
+      'get',
+      `/products/barcode/${encodeURIComponent(barcode)}`,
+    );
   }
 
   async create(dto: CreateSaleDto) {

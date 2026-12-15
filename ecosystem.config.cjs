@@ -15,5 +15,6 @@ module.exports = {
     app('production-service'),
     app('finance-service'),
     app('sales-service'),
+    app('employees-service'),
   ],
 };

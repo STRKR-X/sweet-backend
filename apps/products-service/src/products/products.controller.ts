@@ -34,7 +34,10 @@ const productImageUploadOptions = {
   storage: diskStorage({
     destination: productImagesDirectory,
     filename: (_request, file, callback) =>
-      callback(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`),
+      callback(
+        null,
+        `${randomUUID()}${extname(file.originalname).toLowerCase()}`,
+      ),
   }),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (
@@ -68,6 +71,11 @@ export class ProductsController {
       root: productImagesDirectory,
       dotfiles: 'deny',
     });
+  }
+
+  @Get('barcode/:barcode')
+  findByBarcode(@Param('barcode') barcode: string) {
+    return this.productsService.findByBarcode(barcode);
   }
 
   @Get(':id')

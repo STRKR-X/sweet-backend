@@ -8,6 +8,7 @@ import { ClientsController } from './clients/clients.controller';
 import { ProductionController } from './production/production.controller';
 import { FinanceController } from './finance/finance.controller';
 import { SalesController } from './sales/sales.controller';
+import { EmployeesController } from './employees/employees.controller';
 
 @Module({
   imports: [ConfigModule.forRoot({ isGlobal: true }), HttpModule],
@@ -18,6 +19,7 @@ import { SalesController } from './sales/sales.controller';
     ProductionController,
     FinanceController,
     SalesController,
+    EmployeesController,
   ],
   providers: [AppService],
 })

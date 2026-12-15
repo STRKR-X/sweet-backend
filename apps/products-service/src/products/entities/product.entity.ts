@@ -23,6 +23,9 @@ export class Product {
   @Column({ type: 'text', nullable: true })
   description!: string | null;
 
+  @Column({ type: 'varchar', length: 64, nullable: true, unique: true })
+  barcode!: string | null;
+
   @Column({ type: 'varchar', length: 255, nullable: true })
   imageUrl!: string | null;
 

@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "build:all": "npm --prefix apps/api-gateway run build && npm --prefix apps/clients-service run build && npm --prefix apps/products-service run build && npm --prefix apps/production-service run build && npm --prefix apps/finance-service run build && npm --prefix apps/sales-service run build"
+    "build:all": "npm --prefix apps/api-gateway run build && npm --prefix apps/clients-service run build && npm --prefix apps/products-service run build && npm --prefix apps/production-service run build && npm --prefix apps/finance-service run build && npm --prefix apps/sales-service run build && npm --prefix apps/employees-service run build"
   },
   "keywords": [],
   "author": "",

@@ -1,19 +1,22 @@
 # UI API qo‘llanmasi
 
-Ushbu hujjat UI dasturchilari uchun savdolar va mahsulotlar bilan ishlashdagi amaldagi API imkoniyatlarini tushuntiradi.
+Ushbu hujjat UI dasturchilari uchun amaldagi barcha API imkoniyatlarini
+tushuntiradi. Barcha so‘rovlar API gateway orqali `/api` prefiksi bilan
+yuboriladi.
 
 ## Savdolar
 
-| Method | Route | Vazifa |
-|---|---|---|
-| `GET` | `/api/sales` | Savdolar ro‘yxati, `items` va `returns` bilan |
-| `GET` | `/api/sales/:id` | Bitta savdo va uning qolgan mahsulotlari |
-| `GET` | `/api/sales/clients` | Doimiy mijoz selecti uchun |
-| `GET` | `/api/sales/products` | Savdo yaratish uchun mahsulotlar |
-| `POST` | `/api/sales` | Savdo yaratish |
-| `PUT` | `/api/sales/:id` | Savdoni to‘liq tahrirlash |
-| `POST` | `/api/sales/:id/returns` | Savdodan tovar qaytarish |
-| `DELETE` | `/api/sales/:id` | Savdoni o‘chirish |
+| Method   | Route                                  | Vazifa                                        |
+| -------- | -------------------------------------- | --------------------------------------------- |
+| `GET`    | `/api/sales`                           | Savdolar ro‘yxati, `items` va `returns` bilan |
+| `GET`    | `/api/sales/:id`                       | Bitta savdo va uning qolgan mahsulotlari      |
+| `GET`    | `/api/sales/clients`                   | Doimiy mijoz selecti uchun                    |
+| `GET`    | `/api/sales/products`                  | Savdo yaratish uchun mahsulotlar              |
+| `GET`    | `/api/sales/products/barcode/:barcode` | Skanerlangan shtrix-kod bo‘yicha mahsulot     |
+| `POST`   | `/api/sales`                           | Savdo yaratish                                |
+| `PUT`    | `/api/sales/:id`                       | Savdoni to‘liq tahrirlash                     |
+| `POST`   | `/api/sales/:id/returns`               | Savdodan tovar qaytarish                      |
+| `DELETE` | `/api/sales/:id`                       | Savdoni o‘chirish                             |
 
 ### Bir savdoda bir nechta mahsulot
 
@@ -41,6 +44,35 @@ Savdo namunasi:
   "paidAmount": 100000
 }
 ```
+
+### Shtrix-kod skaneri orqali mahsulot qo‘shish
+
+Mahsulot yaratish yoki tahrirlashda `barcode` maydonini yuboring. U 64 belgigacha
+bo‘lishi va har bir mahsulot uchun yagona bo‘lishi kerak. Avval yaratilgan
+mahsulotlarda bu maydon bo‘sh qolishi mumkin.
+
+Savdo formasidagi skaner odatda klaviatura sifatida ishlaydi: input fokusda
+turganida kod keladi va `Enter` yuboriladi. Shunda UI quyidagi so‘rovni yuboradi:
+
+`GET /api/sales/products/barcode/:barcode`
+
+Javobdagi mahsulotni savdo `items` massiviga qo‘shing. Agar u yerda shu mahsulot
+allaqachon bo‘lsa, yangi qator qo‘shmang, uning `quantity` qiymatini oshiring.
+Javobdagi `price` — joriy sotuv narxi; yakuniy savdoda avvalgidek faqat
+`productId` va `quantity` yuboriladi.
+
+Mahsulot namunasi (`multipart/form-data` yoki rasmsiz bo‘lsa JSON):
+
+```text
+name: Tort
+price: 85000
+barcode: 4780012345678
+description: 1 kg
+```
+
+Kod topilmasa API `404` qaytaradi. Bunday holatda UI “Shtrix-kodli mahsulot
+topilmadi” xabarini ko‘rsatsin va foydalanuvchi mahsulotni qo‘lda tanlashi yoki
+yangisini yaratishi mumkin.
 
 ### Tovarni qaytarish
 
@@ -125,7 +157,121 @@ Tavsiya etilgan UI oqimi:
 4. Muvaffaqiyatdan so‘ng savdoni ro‘yxatdan olib tashlang va bog‘liq ko‘rsatkichlarni yangilang.
 5. Xato bo‘lsa, savdoni ro‘yxatdan olib tashlamang va xabarni ko‘rsating.
 
-## Mahsulot rasmlari
+## Mijozlar
+
+| Method   | Route              | Vazifa                    |
+| -------- | ------------------ | ------------------------- |
+| `GET`    | `/api/clients`     | Mijozlar ro‘yxati         |
+| `GET`    | `/api/clients/:id` | Bitta mijoz               |
+| `POST`   | `/api/clients`     | Mijoz yaratish            |
+| `PATCH`  | `/api/clients/:id` | Mijozni qisman tahrirlash |
+| `PUT`    | `/api/clients/:id` | Mijozni to‘liq yangilash  |
+| `DELETE` | `/api/clients/:id` | Mijozni o‘chirish         |
+
+`fullName` majburiy. `phone` (20 belgigacha) va `address` ixtiyoriy.
+
+```json
+{
+  "fullName": "Ali Valiyev",
+  "phone": "+998901234567",
+  "address": "Toshkent shahri"
+}
+```
+
+## Mahsulotlar
+
+| Method   | Route                             | Vazifa                             |
+| -------- | --------------------------------- | ---------------------------------- |
+| `GET`    | `/api/products`                   | Mahsulotlar ro‘yxati               |
+| `GET`    | `/api/products/:id`               | Bitta mahsulot                     |
+| `GET`    | `/api/products/barcode/:barcode`  | Shtrix-kod bilan mahsulot qidirish |
+| `GET`    | `/api/products/:id/price-history` | Narx o‘zgarishlari tarixi          |
+| `POST`   | `/api/products`                   | Mahsulot yaratish                  |
+| `PATCH`  | `/api/products/:id`               | Mahsulotni qisman tahrirlash       |
+| `PUT`    | `/api/products/:id`               | Mahsulotni to‘liq yangilash        |
+| `DELETE` | `/api/products/:id`               | Mahsulotni o‘chirish               |
+
+`name` va `price` majburiy. `description`, `barcode` va `image` ixtiyoriy.
+`barcode` yagona bo‘lishi kerak. `quantity` ombor qiymati bo‘lib, savdo va
+ishlab chiqarish modullari tomonidan avtomatik yangilanadi; UI uni odatiy
+mahsulotni tahrirlash formasida yubormasin.
+
+## Ishlab chiqarish
+
+| Method   | Route                       | Vazifa                             |
+| -------- | --------------------------- | ---------------------------------- |
+| `GET`    | `/api/productions`          | Ishlab chiqarish yozuvlari         |
+| `GET`    | `/api/productions/:id`      | Bitta yozuv                        |
+| `GET`    | `/api/productions/products` | Mahsulot tanlash ro‘yxati          |
+| `POST`   | `/api/productions`          | Ishlab chiqarish yozuvini yaratish |
+| `PUT`    | `/api/productions/:id`      | Yozuvni tahrirlash                 |
+| `DELETE` | `/api/productions/:id`      | Yozuvni o‘chirish                  |
+
+Yaratish va tahrirlashda `productId` hamda `quantity` yuboriladi. Miqdor
+kamida `0.001`, kasr qismi uch xonagacha bo‘lishi kerak. Yozuv yaratilganda
+ombordagi mahsulot miqdori oshadi; o‘chirilganda shu miqdor qaytarib ayiriladi.
+
+```json
+{ "productId": 4, "quantity": 10.5 }
+```
+
+## Moliya
+
+| Method   | Route                                    | Vazifa                     |
+| -------- | ---------------------------------------- | -------------------------- |
+| `GET`    | `/api/finance`                           | Moliya yozuvlari           |
+| `GET`    | `/api/finance/:id`                       | Bitta yozuv                |
+| `GET`    | `/api/finance/clients`                   | Mijoz tanlash ro‘yxati     |
+| `GET`    | `/api/finance/clients/:clientId/balance` | Mijoz balansi              |
+| `POST`   | `/api/finance`                           | Moliya yozuvi yaratish     |
+| `PUT`    | `/api/finance/:id`                       | Moliya yozuvini tahrirlash |
+| `DELETE` | `/api/finance/:id`                       | Moliya yozuvini o‘chirish  |
+
+`clientId`, `direction` va `amount` majburiy. `direction` qiymati
+`CLIENT_OWES_US` (mijoz bizga qarzdor) yoki `WE_OWE_CLIENT` (biz mijozga
+qarzdormiz) bo‘ladi. `amount` 0 dan katta bo‘lishi kerak; `note` ixtiyoriy.
+
+```json
+{
+  "clientId": 1,
+  "direction": "CLIENT_OWES_US",
+  "amount": 150000,
+  "note": "Qarz yozuvi"
+}
+```
+
+## Xodimlar
+
+| Method   | Route                | Vazifa                    |
+| -------- | -------------------- | ------------------------- |
+| `GET`    | `/api/employees`     | Xodimlar ro‘yxati         |
+| `GET`    | `/api/employees/:id` | Bitta xodim               |
+| `POST`   | `/api/employees`     | Xodim yaratish            |
+| `PATCH`  | `/api/employees/:id` | Xodimni qisman tahrirlash |
+| `PUT`    | `/api/employees/:id` | Xodimni to‘liq yangilash  |
+| `DELETE` | `/api/employees/:id` | Xodimni o‘chirish         |
+
+Xodim yaratishda `fullName` va `role` majburiy. `phone` va `image` ixtiyoriy.
+Telefon faqat raqamlar, bo‘sh joy, `+`, `(`, `)` va `-` belgilaridan iborat
+bo‘lishi, uzunligi 7–20 belgi bo‘lishi kerak. Noma’lum qo‘shimcha maydonlar
+backend tomonidan qabul qilinmaydi.
+
+Rasm bo‘lmasa oddiy JSON yuborish mumkin:
+
+```json
+{
+  "fullName": "Ali Valiyev",
+  "role": "Sotuvchi",
+  "phone": "+998 90 123 45 67"
+}
+```
+
+Rasm bilan yuborishda `multipart/form-data` ishlating. Fayl maydoni `image`,
+qolganlari `fullName`, `role`, `phone`. JPEG, PNG va WebP ruxsat etilgan,
+fayl hajmi 5 MB dan oshmasligi kerak. Javobdagi `imageUrl` ni ko‘rsatish uchun
+ishlating; rasm manzili `GET /api/employees/images/:filename` orqali olinadi.
+
+### Mahsulot rasmlari
 
 Mahsulot yaratish va tahrirlashda rasm yuborish mumkin. Fayl oddiy JSON emas, `multipart/form-data` orqali yuboriladi.
 
@@ -169,6 +315,7 @@ Rasmni brauzerda olish uchun:
 
 ## Umumiy talablar
 
+- Noma’lum maydon yoki noto‘g‘ri tur/format yuborilsa API `400` qaytaradi.
 - Muvaffaqiyatli amal yakunlangach ma’lumotlarni sahifani to‘liq yangilamasdan yangilang.
 - Yuklanish, bo‘sh holat va xatolik holatlarini barcha tegishli ekranlarda ko‘rsating.
 - Savdoni o‘chirish kabi qaytarib bo‘lmaydigan amallar uchun tasdiqlash oynasidan foydalaning.
