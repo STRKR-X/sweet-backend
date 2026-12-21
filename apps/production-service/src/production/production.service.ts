@@ -39,6 +39,13 @@ export class ProductionService {
     return this.requestProductsService('get', '/products');
   }
 
+  async findProductByBarcode(barcode: string): Promise<unknown> {
+    return this.requestProductsService(
+      'get',
+      `/products/barcode/${encodeURIComponent(barcode)}`,
+    );
+  }
+
   create(dto: CreateProductionDto) {
     return this.dataSource.transaction(async (manager) => {
       await this.changeProductQuantity(dto.productId, dto.quantity);

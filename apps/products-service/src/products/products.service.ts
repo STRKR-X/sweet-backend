@@ -97,6 +97,18 @@ export class ProductsService {
   }
 
   async adjustQuantity(id: number, delta: number) {
+    return this.adjustStockQuantity(id, delta, 'quantity');
+  }
+
+  async adjustReturnQuantity(id: number, delta: number) {
+    return this.adjustStockQuantity(id, delta, 'returnQuantity');
+  }
+
+  private async adjustStockQuantity(
+    id: number,
+    delta: number,
+    field: 'quantity' | 'returnQuantity',
+  ) {
     return this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(Product);
       const product = await repository
@@ -109,12 +121,12 @@ export class ProductsService {
         throw new NotFoundException('Product Not Found');
       }
 
-      const quantity = Number(product.quantity) + delta;
+      const quantity = Number(product[field]) + delta;
       if (quantity < 0) {
-        throw new BadRequestException('Product quantity cannot be below zero');
+        throw new BadRequestException('Product stock quantity cannot be below zero');
       }
 
-      product.quantity = quantity;
+      product[field] = quantity;
       return repository.save(product);
     });
   }

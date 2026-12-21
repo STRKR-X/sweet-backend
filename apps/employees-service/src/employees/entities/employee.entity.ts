@@ -17,6 +17,12 @@ export class Employee {
   @Column({ length: 100 })
   role!: string;
 
+  @Column({ length: 64, unique: true })
+  username!: string;
+
+  @Column({ select: false })
+  passwordHash!: string;
+
   @Column({ type: 'varchar', length: 20, nullable: true })
   phone!: string | null;
 

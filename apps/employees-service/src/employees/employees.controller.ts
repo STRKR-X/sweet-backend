@@ -21,6 +21,8 @@ import type { Response } from 'express';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { EmployeesService } from './employees.service';
+import { LoginDto } from './dto/login.dto';
+import { BootstrapAdminDto } from './dto/bootstrap-admin.dto';
 
 type UploadedImage = { filename: string };
 
@@ -62,6 +64,16 @@ export class EmployeesController {
     @UploadedFile() image?: UploadedImage,
   ) {
     return this.employeesService.create(dto, this.imageUrl(image));
+  }
+
+  @Post('auth/login')
+  login(@Body() dto: LoginDto) {
+    return this.employeesService.login(dto);
+  }
+
+  @Post('auth/bootstrap-admin')
+  bootstrapAdmin(@Body() dto: BootstrapAdminDto) {
+    return this.employeesService.bootstrapAdmin(dto);
   }
 
   @Get()

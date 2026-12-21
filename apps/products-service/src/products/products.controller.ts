@@ -22,6 +22,7 @@ import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { AdjustProductQuantityDto } from './dto/adjust-product-quantity.dto';
+import { AdjustProductReturnQuantityDto } from './dto/adjust-product-return-quantity.dto';
 
 type UploadedImage = { filename: string };
 
@@ -104,6 +105,14 @@ export class ProductsController {
     @Body() dto: AdjustProductQuantityDto,
   ) {
     return this.productsService.adjustQuantity(id, dto.delta);
+  }
+
+  @Patch(':id/return-quantity')
+  adjustReturnQuantity(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AdjustProductReturnQuantityDto,
+  ) {
+    return this.productsService.adjustReturnQuantity(id, dto.delta);
   }
 
   @Put(':id')

@@ -9,6 +9,10 @@ import { ProductionController } from './production/production.controller';
 import { FinanceController } from './finance/finance.controller';
 import { SalesController } from './sales/sales.controller';
 import { EmployeesController } from './employees/employees.controller';
+import { AuthController } from './auth/auth.controller';
+import { UpdatesController } from './updates/updates.controller';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtAuthGuard } from './auth/jwt-auth.guard';
 
 @Module({
   imports: [ConfigModule.forRoot({ isGlobal: true }), HttpModule],
@@ -20,7 +24,9 @@ import { EmployeesController } from './employees/employees.controller';
     FinanceController,
     SalesController,
     EmployeesController,
+    AuthController,
+    UpdatesController,
   ],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_GUARD, useClass: JwtAuthGuard }],
 })
 export class AppModule {}

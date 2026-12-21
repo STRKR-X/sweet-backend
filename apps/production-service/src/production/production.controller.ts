@@ -31,6 +31,11 @@ export class ProductionController {
     return this.productionService.findProducts();
   }
 
+  @Get('products/barcode/:barcode')
+  findProductByBarcode(@Param('barcode') barcode: string) {
+    return this.productionService.findProductByBarcode(barcode);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.productionService.findOne(id);

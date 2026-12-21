@@ -16,6 +16,8 @@ yuboriladi.
 | `POST`   | `/api/sales`                           | Savdo yaratish                                |
 | `PUT`    | `/api/sales/:id`                       | Savdoni to‘liq tahrirlash                     |
 | `POST`   | `/api/sales/:id/returns`               | Savdodan tovar qaytarish                      |
+| `PUT`    | `/api/sales/:id/returns/:returnId`     | Qaytarishni tahrirlash                        |
+| `DELETE` | `/api/sales/:id/returns/:returnId`     | Qaytarishni bekor qilish                      |
 | `DELETE` | `/api/sales/:id`                       | Savdoni o‘chirish                             |
 
 ### Bir savdoda bir nechta mahsulot
@@ -93,7 +95,8 @@ ko'rsatmasin.
 ```
 
 Qaytariladigan miqdor savdoda qolgan miqdordan katta bo'la olmaydi. Muvaffaqiyatli
-qaytarish omborga mahsulotni qaytaradi, asl savdodagi mahsulot miqdorini va
+qaytarish mahsulotni **alohida qaytaruvlar omboriga** qo‘shadi; asosiy ombor
+qoldig‘i (`quantity`) oshmaydi. Asl savdodagi mahsulot miqdori va
 `totalAmount`, `paidAmount`, `dueAmount` qiymatlarini kamaytiradi. Javobda
 yangilangan `sale` va yaratilgan `return` qaytadi.
 
@@ -104,6 +107,9 @@ Qaytarish qoidalari:
 - Savdoga kirmagan mahsulotni qaytarish mumkin emas.
 - Muvaffaqiyatdan so‘ng `sale.items` qolgan sotilgan miqdorni, `sale.returns`
   esa barcha qaytarishlar tarixini beradi.
+- Qaytarishni tahrirlash uchun o‘sha formatdagi `PUT` so‘rovini yuboring.
+- Qaytarishni o‘chirish mahsulotni qaytaruvlar omboridan ayiradi va uni asl
+  savdoga qayta qo‘shadi.
 
 Qaytarish javobi namunasi:
 
@@ -192,20 +198,21 @@ Tavsiya etilgan UI oqimi:
 | `DELETE` | `/api/products/:id`               | Mahsulotni o‘chirish               |
 
 `name` va `price` majburiy. `description`, `barcode` va `image` ixtiyoriy.
-`barcode` yagona bo‘lishi kerak. `quantity` ombor qiymati bo‘lib, savdo va
-ishlab chiqarish modullari tomonidan avtomatik yangilanadi; UI uni odatiy
-mahsulotni tahrirlash formasida yubormasin.
+`barcode` yagona bo‘lishi kerak. `quantity` asosiy ombor qiymati, `returnQuantity`
+esa qaytaruvlar ombori qiymati bo‘lib, backend tomonidan avtomatik yangilanadi;
+UI ularni odatiy mahsulotni tahrirlash formasida yubormasin.
 
 ## Ishlab chiqarish
 
-| Method   | Route                       | Vazifa                             |
-| -------- | --------------------------- | ---------------------------------- |
-| `GET`    | `/api/productions`          | Ishlab chiqarish yozuvlari         |
-| `GET`    | `/api/productions/:id`      | Bitta yozuv                        |
-| `GET`    | `/api/productions/products` | Mahsulot tanlash ro‘yxati          |
-| `POST`   | `/api/productions`          | Ishlab chiqarish yozuvini yaratish |
-| `PUT`    | `/api/productions/:id`      | Yozuvni tahrirlash                 |
-| `DELETE` | `/api/productions/:id`      | Yozuvni o‘chirish                  |
+| Method   | Route                                        | Vazifa                             |
+| -------- | -------------------------------------------- | ---------------------------------- |
+| `GET`    | `/api/productions`                           | Ishlab chiqarish yozuvlari         |
+| `GET`    | `/api/productions/:id`                       | Bitta yozuv                        |
+| `GET`    | `/api/productions/products`                  | Mahsulot tanlash ro‘yxati          |
+| `GET`    | `/api/productions/products/barcode/:barcode` | Shtrix-kod bilan mahsulot qidirish |
+| `POST`   | `/api/productions`                           | Ishlab chiqarish yozuvini yaratish |
+| `PUT`    | `/api/productions/:id`                       | Yozuvni tahrirlash                 |
+| `DELETE` | `/api/productions/:id`                       | Yozuvni o‘chirish                  |
 
 Yaratish va tahrirlashda `productId` hamda `quantity` yuboriladi. Miqdor
 kamida `0.001`, kasr qismi uch xonagacha bo‘lishi kerak. Yozuv yaratilganda
@@ -214,6 +221,12 @@ ombordagi mahsulot miqdori oshadi; o‘chirilganda shu miqdor qaytarib ayiriladi
 ```json
 { "productId": 4, "quantity": 10.5 }
 ```
+
+### Ishlab chiqarishda skaner ishlatish
+
+Skaner kiritgan koddan so‘ng UI `GET /api/productions/products/barcode/:barcode`
+so‘rovini yuboradi. Javobdagi `id` ni `productId` sifatida saqlang, foydalanuvchi
+miqdorni kiritgach `POST /api/productions` yuboring. Kod topilmasa `404` ko‘rsating.
 
 ## Moliya
 
@@ -251,7 +264,8 @@ qarzdormiz) bo‘ladi. `amount` 0 dan katta bo‘lishi kerak; `note` ixtiyoriy.
 | `PUT`    | `/api/employees/:id` | Xodimni to‘liq yangilash  |
 | `DELETE` | `/api/employees/:id` | Xodimni o‘chirish         |
 
-Xodim yaratishda `fullName` va `role` majburiy. `phone` va `image` ixtiyoriy.
+Xodim yaratishda `fullName`, `role`, `username` va `password` majburiy. `phone`
+va `image` ixtiyoriy.
 Telefon faqat raqamlar, bo‘sh joy, `+`, `(`, `)` va `-` belgilaridan iborat
 bo‘lishi, uzunligi 7–20 belgi bo‘lishi kerak. Noma’lum qo‘shimcha maydonlar
 backend tomonidan qabul qilinmaydi.
@@ -262,14 +276,60 @@ Rasm bo‘lmasa oddiy JSON yuborish mumkin:
 {
   "fullName": "Ali Valiyev",
   "role": "Sotuvchi",
+  "username": "ali",
+  "password": "strong-password",
   "phone": "+998 90 123 45 67"
 }
 ```
 
 Rasm bilan yuborishda `multipart/form-data` ishlating. Fayl maydoni `image`,
-qolganlari `fullName`, `role`, `phone`. JPEG, PNG va WebP ruxsat etilgan,
-fayl hajmi 5 MB dan oshmasligi kerak. Javobdagi `imageUrl` ni ko‘rsatish uchun
-ishlating; rasm manzili `GET /api/employees/images/:filename` orqali olinadi.
+qolganlari `fullName`, `role`, `username`, `password`, `phone`. JPEG, PNG va
+WebP ruxsat etilgan, fayl hajmi 5 MB dan oshmasligi kerak. Javobdagi `imageUrl`
+ni ko‘rsatish uchun ishlating; rasm manzili `GET /api/employees/images/:filename`
+orqali olinadi.
+
+## Kirish va ruxsatlar
+
+| Method | Route                       | Vazifa                            |
+| ------ | --------------------------- | --------------------------------- |
+| `POST` | `/api/auth/bootstrap-admin` | Birinchi administratorni yaratish |
+| `POST` | `/api/auth/login`           | Login va JWT token olish          |
+
+`bootstrap-admin` faqat administrator hali mavjud bo‘lmasa ishlaydi. U yuborilgan
+ma’lumotdagi rolni avtomatik `ADMIN` qiladi. Keyingi xodimlarni faqat `ADMIN`
+yaratishi, tahrirlashi yoki o‘chirishi mumkin.
+
+```json
+{ "username": "admin", "password": "strong-password" }
+```
+
+Login javobidagi `accessToken` ni saqlang va yangilash endpointlaridan tashqari
+barcha API so‘rovlariga quyidagi headerni qo‘shing:
+
+```text
+Authorization: Bearer <accessToken>
+```
+
+## Ilova yangilanishlari
+
+| Method | Route                 | Vazifa                           |
+| ------ | --------------------- | -------------------------------- |
+| `GET`  | `/api/updates/latest` | Serverdagi yangilanish manifesti |
+| `GET`  | `/api/updates/apk`    | Oxirgi APK fayli                 |
+
+Mobil ilova ishga tushganda `GET /api/updates/latest` orqali manifestni oling,
+`version` qiymatini ilovaning joriy versiyasi bilan solishtiring. Farq bo‘lsa UI
+yangilash oynasini chiqarsin va manifestdagi `apkUrl` manzilidan APK-ni yuklasin.
+
+Manifest namunasi:
+
+```json
+{
+  "version": "1.2.0",
+  "apkUrl": "/api/updates/apk",
+  "releaseNotes": "Yangi funksiyalar va tuzatishlar"
+}
+```
 
 ### Mahsulot rasmlari
 

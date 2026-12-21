@@ -29,6 +29,23 @@ export class SalesController {
     return this.salesService.createReturn(id, dto);
   }
 
+  @Put(':id/returns/:returnId')
+  updateReturn(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('returnId', ParseIntPipe) returnId: number,
+    @Body() dto: CreateSaleReturnDto,
+  ) {
+    return this.salesService.updateReturn(id, returnId, dto);
+  }
+
+  @Delete(':id/returns/:returnId')
+  removeReturn(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('returnId', ParseIntPipe) returnId: number,
+  ) {
+    return this.salesService.removeReturn(id, returnId);
+  }
+
   @Put(':id')
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: CreateSaleDto) {
     return this.salesService.update(id, dto);
