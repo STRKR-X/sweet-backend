@@ -2,7 +2,8 @@
 
 Ushbu hujjat UI dasturchilari uchun amaldagi barcha API imkoniyatlarini
 tushuntiradi. Barcha so‘rovlar API gateway orqali `/api` prefiksi bilan
-yuboriladi.
+yuboriladi. Deyarli barcha so‘rovlar token talab qiladi — avval
+[Kirish va ruxsatlar](#kirish-va-ruxsatlar) bo‘limini o‘qing.
 
 ## Savdolar
 
@@ -290,25 +291,205 @@ orqali olinadi.
 
 ## Kirish va ruxsatlar
 
-| Method | Route                       | Vazifa                            |
-| ------ | --------------------------- | --------------------------------- |
-| `POST` | `/api/auth/bootstrap-admin` | Birinchi administratorni yaratish |
-| `POST` | `/api/auth/login`           | Login va JWT token olish          |
+| Method | Route                       | Token kerakmi? | Vazifa                            |
+| ------ | --------------------------- | -------------- | --------------------------------- |
+| `POST` | `/api/auth/bootstrap-admin` | Yo‘q           | Birinchi administratorni yaratish |
+| `POST` | `/api/auth/login`           | Yo‘q           | Login va JWT token olish          |
 
-`bootstrap-admin` faqat administrator hali mavjud bo‘lmasa ishlaydi. U yuborilgan
-ma’lumotdagi rolni avtomatik `ADMIN` qiladi. Keyingi xodimlarni faqat `ADMIN`
-yaratishi, tahrirlashi yoki o‘chirishi mumkin.
+`/api/auth/...` va `/api/updates/...` dan boshqa barcha so‘rovlar, jumladan
+mahsulot va xodim rasmlari ham, token talab qiladi. Quyidagi misollarda server
+manzili `http://localhost:3010`.
 
-```json
-{ "username": "admin", "password": "strong-password" }
+### 1. Serverni sozlash
+
+`apps/employees-service/.env` va `apps/api-gateway/.env` fayllarida **bir xil**
+`JWT_SECRET` bo‘lishi shart: birinchisi tokenni imzolaydi, ikkinchisi tekshiradi.
+
+```text
+JWT_SECRET=<uzun-tasodifiy-qiymat>
 ```
 
-Login javobidagi `accessToken` ni saqlang va yangilash endpointlaridan tashqari
-barcha API so‘rovlariga quyidagi headerni qo‘shing:
+Tasodifiy qiymat yaratish:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+`JWT_SECRET` employees-service’da bo‘lmasa, login `500` qaytaradi. Gateway’da
+bo‘lmasa yoki qiymatlar farq qilsa, tokenli so‘rovlar `401 Invalid token`
+qaytaradi. O‘zgartirgandan so‘ng ikkala servisni qayta ishga tushiring.
+
+### 2. Birinchi administratorni yaratish
+
+#### Seed orqali (tavsiya etiladi)
+
+Seed yashirin **tizim administratorini** yaratadi. U tizimga kira oladi va `ADMIN`
+huquqlariga ega, lekin “Xodimlar” sahifasida ko‘rinmaydi.
+
+1. `apps/employees-service/.env` fayliga login va parolni yozing (parol 8–128
+   belgi):
+
+   ```text
+   ADMIN_USERNAME=admin
+   ADMIN_PASSWORD=<kuchli-parol>
+   ```
+
+2. Loyiha ildizidan migratsiya va seedni ishga tushiring:
+
+   ```bash
+   npm --prefix apps/employees-service run migration:run -- -d src/data-source.ts
+   npm --prefix apps/employees-service run seed:admin
+   ```
+
+3. employees-service’ni qayta build qiling va ishga tushiring, so‘ng shu login va
+   parol bilan [tizimga kiring](#3-tizimga-kirish-login).
+
+Tizim administratori haqida:
+
+- `GET /api/employees` ro‘yxatida qaytmaydi. Uning `id` si bo‘yicha ko‘rish,
+  tahrirlash va o‘chirish so‘rovlari `404 Employee not found` qaytaradi.
+- UI joriy foydalanuvchi ma’lumotini login javobidagi `employee` dan olsin,
+  `GET /api/employees/:id` dan emas.
+- Login yoki parolni almashtirish uchun `.env` ni o‘zgartirib, seedni qayta ishga
+  tushiring: yangi foydalanuvchi yaratilmaydi, mavjudi yangilanadi.
+- `ADMIN_USERNAME` oddiy xodimda band bo‘lsa, seed xato beradi va hech narsani
+  o‘zgartirmaydi.
+
+#### API orqali (muqobil usul)
+
+Bu usulda yaratilgan administrator oddiy xodim hisoblanadi va “Xodimlar”
+sahifasida **ko‘rinadi**. Seed bajarilgan bo‘lsa, bu so‘rov ishlamaydi.
+
+Bu so‘rov tizimda `ADMIN` rolli xodim yo‘q bo‘lgandagina ishlaydi. `fullName`,
+`role`, `username` va `password` majburiy. `role` maydoni yuborilishi kerak, lekin
+backend uni baribir `ADMIN` qilib saqlaydi.
+
+```bash
+curl -X POST http://localhost:3010/api/auth/bootstrap-admin \
+  -H "Content-Type: application/json" \
+  -d '{"fullName":"Bosh Administrator","role":"ADMIN","username":"admin","password":"strong-password"}'
+```
+
+Muvaffaqiyatli javob — `201` va yaratilgan xodim (parolsiz). Administrator
+allaqachon mavjud bo‘lsa, `400` qaytadi:
+`Administrator has already been initialized`.
+
+### 3. Tizimga kirish (login)
+
+```bash
+curl -X POST http://localhost:3010/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"strong-password"}'
+```
+
+Javob (`201`):
+
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "employee": {
+    "id": 1,
+    "fullName": "Bosh Administrator",
+    "role": "ADMIN",
+    "username": "admin"
+  }
+}
+```
+
+### 4. Token bilan so‘rov yuborish
+
+`accessToken` ni saqlang va har bir himoyalangan so‘rovga header sifatida qo‘shing:
 
 ```text
 Authorization: Bearer <accessToken>
 ```
+
+```bash
+curl http://localhost:3010/api/products \
+  -H "Authorization: Bearer <accessToken>"
+```
+
+Postman’da: **Authorization** → **Type: Bearer Token** → **Token** maydoniga
+`accessToken` ni joylashtiring (`Bearer` so‘zisiz).
+
+JavaScript namunasi:
+
+```js
+const API_URL = 'http://localhost:3010/api';
+let accessToken = null;
+
+async function login(username, password) {
+  const response = await fetch(`${API_URL}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message);
+  accessToken = data.accessToken;
+  return data.employee;
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: { ...options.headers, Authorization: `Bearer ${accessToken}` },
+  });
+  if (response.status === 401) {
+    logout();
+    throw new Error('Sessiya tugadi, qaytadan kiring');
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message);
+  return data;
+}
+
+function logout() {
+  accessToken = null;
+  // Foydalanuvchini login sahifasiga yo‘naltiring
+}
+
+// Foydalanish
+await login('admin', 'strong-password');
+const products = await api('/products');
+```
+
+### 5. Tizimdan chiqish (logout)
+
+Alohida logout endpointi yo‘q. Chiqish uchun UI saqlangan tokenni o‘chiradi va
+login sahifasini ochadi. Token serverda bekor qilinmaydi va muddati tugaguncha
+yaroqli qoladi.
+
+### 6. Token muddati
+
+Token login vaqtidan boshlab **12 soat** amal qiladi. Refresh token yo‘q: muddat
+tugagach `401 Token expired` qaytadi va foydalanuvchi qaytadan kirishi kerak.
+Xodimning roli o‘zgartirilsa, yangi rol keyingi logindan so‘ng kuchga kiradi.
+
+### 7. Rollar
+
+| Amal                                               | `ADMIN` | Boshqa rollar |
+| -------------------------------------------------- | ------- | ------------- |
+| Xodimlarni ko‘rish                                 | Ha      | Ha            |
+| Xodim yaratish, tahrirlash, o‘chirish              | Ha      | Yo‘q (`403`)  |
+| Savdo, mahsulot, mijoz, ishlab chiqarish va moliya | Ha      | Ha            |
+
+Rol aynan `ADMIN` (katta harflarda) yozilishi kerak. Yangi xodimga login berish
+uchun administrator tokeni bilan `POST /api/employees` yuboring (namuna
+[Xodimlar](#xodimlar) bo‘limida); xodim o‘sha `username` va `password` bilan
+kiradi.
+
+### 8. Xatolar
+
+| Status | `message`                               | Sababi va yechimi                                   |
+| ------ | --------------------------------------- | --------------------------------------------------- |
+| `400`  | Validatsiya xabarlari (massiv)          | Majburiy maydon yo‘q yoki ortiqcha maydon bor       |
+| `401`  | `Invalid username or password`          | Login yoki parol noto‘g‘ri                          |
+| `401`  | `Bearer token is required`              | `Authorization` headeri yuborilmagan                |
+| `401`  | `Invalid token`                         | Token buzilgan yoki `JWT_SECRET` qiymatlari har xil |
+| `401`  | `Token expired`                         | 12 soat o‘tgan, qaytadan login qiling               |
+| `403`  | `Administrator role is required`        | Bu amal faqat `ADMIN` uchun                         |
+| `502`  | `Authentication service unavailable`    | employees-service ishlamayapti                      |
 
 ## Ilova yangilanishlari
 

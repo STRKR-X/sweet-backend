@@ -6,8 +6,9 @@ import { existsSync, unlinkSync } from 'node:fs';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { Employee } from './entities/employee.entity';
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { LoginDto } from './dto/login.dto';
+import { hashPassword, verifyPassword } from './password.util';
 
 @Injectable()
 export class EmployeesService {
@@ -23,7 +24,7 @@ export class EmployeesService {
     return this.withoutPasswordHash(await this.employeesRepository.save(
       this.employeesRepository.create({
         ...employeeDto,
-        passwordHash: this.hashPassword(password),
+        passwordHash: hashPassword(password),
         imageUrl: imageUrl ?? null,
       }),
     ));
@@ -42,7 +43,7 @@ export class EmployeesService {
       .addSelect('employee.passwordHash')
       .where('employee.username = :username', { username: dto.username })
       .getOne();
-    if (!employee || !this.verifyPassword(dto.password, employee.passwordHash)) {
+    if (!employee || !verifyPassword(dto.password, employee.passwordHash)) {
       throw new UnauthorizedException('Invalid username or password');
     }
     return {
@@ -52,11 +53,14 @@ export class EmployeesService {
   }
 
   findAll() {
-    return this.employeesRepository.find({ order: { createdAt: 'DESC' } });
+    return this.employeesRepository.find({
+      where: { isSystem: false },
+      order: { createdAt: 'DESC' },
+    });
   }
 
   async findOne(id: number) {
-    const employee = await this.employeesRepository.findOneBy({ id });
+    const employee = await this.employeesRepository.findOneBy({ id, isSystem: false });
     if (!employee) throw new NotFoundException('Employee not found');
     return employee;
   }
@@ -66,7 +70,7 @@ export class EmployeesService {
     const previousImageUrl = employee.imageUrl;
     const { password, ...employeeDto } = dto;
     Object.assign(employee, employeeDto);
-    if (password) employee.passwordHash = this.hashPassword(password);
+    if (password) employee.passwordHash = hashPassword(password);
     if (imageUrl !== undefined) employee.imageUrl = imageUrl;
     const updatedEmployee = await this.employeesRepository.save(employee);
 
@@ -94,19 +98,6 @@ export class EmployeesService {
     if (existsSync(filePath)) unlinkSync(filePath);
   }
 
-  private hashPassword(password: string) {
-    const salt = randomBytes(16).toString('hex');
-    return `${salt}:${scryptSync(password, salt, 64).toString('hex')}`;
-  }
-
-  private verifyPassword(password: string, value: string) {
-    const [salt, hash] = value.split(':');
-    if (!salt || !hash) return false;
-    const expected = Buffer.from(hash, 'hex');
-    const actual = scryptSync(password, salt, 64);
-    return expected.length === actual.length && timingSafeEqual(expected, actual);
-  }
-
   private signToken(payload: { sub: number; role: string; username: string }) {
     const header = this.base64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
     const body = this.base64Url(JSON.stringify({ ...payload, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 12 }));
@@ -121,7 +112,7 @@ export class EmployeesService {
   }
 
   private withoutPasswordHash(employee: Employee) {
-    const { passwordHash: _passwordHash, ...result } = employee;
+    const { passwordHash: _passwordHash, isSystem: _isSystem, ...result } = employee;
     return result;
   }
 }

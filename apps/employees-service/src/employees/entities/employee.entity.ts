@@ -23,6 +23,10 @@ export class Employee {
   @Column({ select: false })
   passwordHash!: string;
 
+  // Seeded service account: can log in but is hidden from the employees API.
+  @Column({ type: 'boolean', default: false, select: false })
+  isSystem!: boolean;
+
   @Column({ type: 'varchar', length: 20, nullable: true })
   phone!: string | null;
 
