@@ -345,6 +345,29 @@ parol bilan kiradi, `ADMIN` huquqlariga ega, lekin “Xodimlar” sahifasida ko�
 3. employees-service’ni qayta build qiling va ishga tushiring, so‘ng shu
    telefon va parol bilan [tizimga kiring](#3-tizimga-kirish-login).
 
+Seed muvaffaqiyatli bo‘lsa, `System administrator +996... created` (yoki
+`updated`) yozuvi chiqadi. Bu yozuv chiqmasa, foydalanuvchi yaratilmagan bo‘ladi.
+
+Seed xatolari:
+
+| Xabar                                             | Yechimi                                                            |
+| ------------------------------------------------- | ------------------------------------------------------------------ |
+| `ADMIN_PHONE is required`                         | Raqam `+996` va **aniq 9 ta** raqamdan iborat bo‘lsin              |
+| `ADMIN_PASSWORD is required`                      | Parol 8–128 belgi bo‘lsin; `#` bo‘lsa, parolni qo‘shtirnoqqa oling |
+| `Phone ... is already used by a regular employee` | Raqam oddiy xodimda band, boshqa raqam yozing                      |
+| `Property "isSystem" was not found`               | `src` ichida eski `.js` fayllar qolgan, quyidagi buyruqni bajaring |
+
+`src` ichidagi eski kompilyatsiya qilingan fayllarni o‘chirish (Git Bash yoki
+Linux), so‘ng seedni qayta ishga tushiring:
+
+```bash
+find apps/employees-service/src \( -name '*.js' -o -name '*.js.map' -o -name '*.d.ts' \) -delete
+```
+
+Muhim: `.env` git’ga tushmaydi, uni har bir serverda alohida to‘ldiring. `.env`
+dagi telefon yoki parolni o‘zgartirishning o‘zi yetarli emas — ular bazaga faqat
+seed ishga tushirilganda yoziladi.
+
 Tizim administratori haqida:
 
 - `GET /api/employees` ro‘yxatida qaytmaydi. Uning `id` si bo‘yicha ko‘rish,
@@ -425,7 +448,9 @@ curl http://localhost:3010/api/products \
 ```
 
 Postman’da: **Authorization** → **Type: Bearer Token** → **Token** maydoniga
-`accessToken` ni joylashtiring (`Bearer` so‘zisiz).
+`accessToken` ni joylashtiring (`Bearer` so‘zisiz). **Basic Auth** ishlamaydi:
+telefon va parol faqat `POST /api/auth/login` so‘rovining JSON body qismida
+yuboriladi.
 
 JavaScript namunasi:
 
@@ -496,16 +521,16 @@ va `password` bilan kiradi.
 
 ### 8. Xatolar
 
-| Status | `message`                               | Sababi va yechimi                                   |
-| ------ | --------------------------------------- | --------------------------------------------------- |
-| `400`  | Validatsiya xabarlari (massiv)          | Majburiy maydon yo‘q yoki ortiqcha maydon bor       |
-| `400`  | `phone must be a valid Kyrgyzstan number...` | Telefon `+996` formatida emas |
-| `401`  | `Invalid phone or password`             | Login yoki parol noto‘g‘ri                          |
-| `401`  | `Bearer token is required`              | `Authorization` headeri yuborilmagan                |
-| `401`  | `Invalid token`                         | Token buzilgan yoki `JWT_SECRET` qiymatlari har xil |
-| `401`  | `Token expired`                         | 12 soat o‘tgan, qaytadan login qiling               |
-| `403`  | `Administrator role is required`        | Bu amal faqat `ADMIN` uchun                         |
-| `502`  | `Authentication service unavailable`    | employees-service ishlamayapti                      |
+| Status | `message`                                    | Sababi va yechimi                                                         |
+| ------ | -------------------------------------------- | ------------------------------------------------------------------------- |
+| `400`  | Validatsiya xabarlari (massiv)               | Majburiy maydon yo‘q yoki ortiqcha maydon bor                             |
+| `400`  | `phone must be a valid Kyrgyzstan number...` | Telefon `+996` formatida emas                                             |
+| `401`  | `Invalid phone or password`                  | Login yoki parol noto‘g‘ri                                                |
+| `401`  | `Bearer token is required`                   | `Authorization` headeri yuborilmagan                                      |
+| `401`  | `Invalid token`                              | Token buzilgan, Basic Auth tanlangan yoki `JWT_SECRET` qiymatlari har xil |
+| `401`  | `Token expired`                              | 12 soat o‘tgan, qaytadan login qiling                                     |
+| `403`  | `Administrator role is required`             | Bu amal faqat `ADMIN` uchun                                               |
+| `502`  | `Authentication service unavailable`         | employees-service ishlamayapti                                            |
 
 ## Ilova yangilanishlari
 
