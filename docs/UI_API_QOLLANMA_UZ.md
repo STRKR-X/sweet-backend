@@ -180,7 +180,7 @@ Tavsiya etilgan UI oqimi:
 ```json
 {
   "fullName": "Ali Valiyev",
-  "phone": "+998901234567",
+  "phone": "+996555123456",
   "address": "Toshkent shahri"
 }
 ```
@@ -267,8 +267,9 @@ qarzdormiz) bo‘ladi. `amount` 0 dan katta bo‘lishi kerak; `note` ixtiyoriy.
 
 Xodim yaratishda `fullName`, `role`, `username` va `password` majburiy. `phone`
 va `image` ixtiyoriy.
-Telefon faqat raqamlar, bo‘sh joy, `+`, `(`, `)` va `-` belgilaridan iborat
-bo‘lishi, uzunligi 7–20 belgi bo‘lishi kerak. Noma’lum qo‘shimcha maydonlar
+Telefon Qirg‘iziston raqami bo‘lishi (`+996` va 9 ta raqam) va har bir xodim uchun
+yagona bo‘lishi kerak; band bo‘lsa, `400 Phone is already in use` qaytadi. Telefoni
+bor xodim telefon raqami bilan ham kira oladi. Noma’lum qo‘shimcha maydonlar
 backend tomonidan qabul qilinmaydi.
 
 Rasm bo‘lmasa oddiy JSON yuborish mumkin:
@@ -279,7 +280,7 @@ Rasm bo‘lmasa oddiy JSON yuborish mumkin:
   "role": "Sotuvchi",
   "username": "ali",
   "password": "strong-password",
-  "phone": "+998 90 123 45 67"
+  "phone": "+996555123456"
 }
 ```
 
@@ -323,14 +324,14 @@ qaytaradi. O‘zgartirgandan so‘ng ikkala servisni qayta ishga tushiring.
 
 #### Seed orqali (tavsiya etiladi)
 
-Seed yashirin **tizim administratorini** yaratadi. U tizimga kira oladi va `ADMIN`
-huquqlariga ega, lekin “Xodimlar” sahifasida ko‘rinmaydi.
+Seed yashirin **tizim administratorini** yaratadi. U tizimga telefon raqami va
+parol bilan kiradi, `ADMIN` huquqlariga ega, lekin “Xodimlar” sahifasida ko‘rinmaydi.
 
-1. `apps/employees-service/.env` fayliga login va parolni yozing (parol 8–128
-   belgi):
+1. `apps/employees-service/.env` fayliga telefon raqami (`+996...`) va parolni
+   yozing (parol 8–128 belgi):
 
    ```text
-   ADMIN_USERNAME=admin
+   ADMIN_PHONE=+996555123456
    ADMIN_PASSWORD=<kuchli-parol>
    ```
 
@@ -341,8 +342,8 @@ huquqlariga ega, lekin “Xodimlar” sahifasida ko‘rinmaydi.
    npm --prefix apps/employees-service run seed:admin
    ```
 
-3. employees-service’ni qayta build qiling va ishga tushiring, so‘ng shu login va
-   parol bilan [tizimga kiring](#3-tizimga-kirish-login).
+3. employees-service’ni qayta build qiling va ishga tushiring, so‘ng shu
+   telefon va parol bilan [tizimga kiring](#3-tizimga-kirish-login).
 
 Tizim administratori haqida:
 
@@ -350,9 +351,9 @@ Tizim administratori haqida:
   tahrirlash va o‘chirish so‘rovlari `404 Employee not found` qaytaradi.
 - UI joriy foydalanuvchi ma’lumotini login javobidagi `employee` dan olsin,
   `GET /api/employees/:id` dan emas.
-- Login yoki parolni almashtirish uchun `.env` ni o‘zgartirib, seedni qayta ishga
+- Telefon yoki parolni almashtirish uchun `.env` ni o‘zgartirib, seedni qayta ishga
   tushiring: yangi foydalanuvchi yaratilmaydi, mavjudi yangilanadi.
-- `ADMIN_USERNAME` oddiy xodimda band bo‘lsa, seed xato beradi va hech narsani
+- `ADMIN_PHONE` oddiy xodimda band bo‘lsa, seed xato beradi va hech narsani
   o‘zgartirmaydi.
 
 #### API orqali (muqobil usul)
@@ -376,11 +377,21 @@ allaqachon mavjud bo‘lsa, `400` qaytadi:
 
 ### 3. Tizimga kirish (login)
 
+Telefon raqami va parolni yuboring:
+
 ```bash
 curl -X POST http://localhost:3010/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"admin","password":"strong-password"}'
+  -d '{"phone":"+996555123456","password":"strong-password"}'
 ```
+
+Telefon formati — `+996` va 9 ta raqam. Backend `0555 123 456`, `555123456` va
+`996555123456` ko‘rinishlarini ham qabul qilib, `+996555123456` ga keltiradi.
+Boshqa davlat raqamlari `400` qaytaradi. UI maydonda `+996` ni oldindan
+ko‘rsatib, foydalanuvchidan qolgan 9 ta raqamni so‘rasin.
+
+Telefoni kiritilmagan xodimlar `phone` o‘rniga `username` yuborib kirishi mumkin:
+`{"username":"ali","password":"strong-password"}`.
 
 Javob (`201`):
 
@@ -389,12 +400,16 @@ Javob (`201`):
   "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
   "employee": {
     "id": 1,
-    "fullName": "Bosh Administrator",
+    "fullName": "System Administrator",
     "role": "ADMIN",
-    "username": "admin"
+    "username": null,
+    "phone": "+996555123456"
   }
 }
 ```
+
+Tizim administratorida `username` `null` bo‘ladi, oddiy xodimda `phone` `null`
+bo‘lishi mumkin.
 
 ### 4. Token bilan so‘rov yuborish
 
@@ -418,11 +433,11 @@ JavaScript namunasi:
 const API_URL = 'http://localhost:3010/api';
 let accessToken = null;
 
-async function login(username, password) {
+async function login(phone, password) {
   const response = await fetch(`${API_URL}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ phone, password }),
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.message);
@@ -450,7 +465,7 @@ function logout() {
 }
 
 // Foydalanish
-await login('admin', 'strong-password');
+await login('+996555123456', 'strong-password');
 const products = await api('/products');
 ```
 
@@ -476,15 +491,16 @@ Xodimning roli o‘zgartirilsa, yangi rol keyingi logindan so‘ng kuchga kiradi
 
 Rol aynan `ADMIN` (katta harflarda) yozilishi kerak. Yangi xodimga login berish
 uchun administrator tokeni bilan `POST /api/employees` yuboring (namuna
-[Xodimlar](#xodimlar) bo‘limida); xodim o‘sha `username` va `password` bilan
-kiradi.
+[Xodimlar](#xodimlar) bo‘limida); xodim o‘sha `phone` (yoki `username`)
+va `password` bilan kiradi.
 
 ### 8. Xatolar
 
 | Status | `message`                               | Sababi va yechimi                                   |
 | ------ | --------------------------------------- | --------------------------------------------------- |
 | `400`  | Validatsiya xabarlari (massiv)          | Majburiy maydon yo‘q yoki ortiqcha maydon bor       |
-| `401`  | `Invalid username or password`          | Login yoki parol noto‘g‘ri                          |
+| `400`  | `phone must be a valid Kyrgyzstan number...` | Telefon `+996` formatida emas |
+| `401`  | `Invalid phone or password`             | Login yoki parol noto‘g‘ri                          |
 | `401`  | `Bearer token is required`              | `Authorization` headeri yuborilmagan                |
 | `401`  | `Invalid token`                         | Token buzilgan yoki `JWT_SECRET` qiymatlari har xil |
 | `401`  | `Token expired`                         | 12 soat o‘tgan, qaytadan login qiling               |

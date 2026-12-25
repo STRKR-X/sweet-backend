@@ -17,8 +17,9 @@ export class Employee {
   @Column({ length: 100 })
   role!: string;
 
-  @Column({ length: 64, unique: true })
-  username!: string;
+  // Null only for the seeded administrator, who logs in by phone.
+  @Column({ type: 'varchar', length: 64, unique: true, nullable: true })
+  username!: string | null;
 
   @Column({ select: false })
   passwordHash!: string;
@@ -27,7 +28,7 @@ export class Employee {
   @Column({ type: 'boolean', default: false, select: false })
   isSystem!: boolean;
 
-  @Column({ type: 'varchar', length: 20, nullable: true })
+  @Column({ type: 'varchar', length: 20, unique: true, nullable: true })
   phone!: string | null;
 
   @Column({ type: 'varchar', length: 255, nullable: true })

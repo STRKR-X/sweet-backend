@@ -19,8 +19,7 @@ export class EmployeesService {
 
   async create(dto: CreateEmployeeDto, imageUrl?: string) {
     const { password, ...employeeDto } = dto;
-    const existing = await this.employeesRepository.findOneBy({ username: dto.username });
-    if (existing) throw new BadRequestException('Username is already in use');
+    await this.ensureUnique(dto);
     return this.withoutPasswordHash(await this.employeesRepository.save(
       this.employeesRepository.create({
         ...employeeDto,
@@ -41,14 +40,19 @@ export class EmployeesService {
     const employee = await this.employeesRepository
       .createQueryBuilder('employee')
       .addSelect('employee.passwordHash')
-      .where('employee.username = :username', { username: dto.username })
+      .where(
+        dto.phone ? 'employee.phone = :login' : 'employee.username = :login',
+        { login: dto.phone ?? dto.username },
+      )
       .getOne();
     if (!employee || !verifyPassword(dto.password, employee.passwordHash)) {
-      throw new UnauthorizedException('Invalid username or password');
+      throw new UnauthorizedException(
+        `Invalid ${dto.phone ? 'phone' : 'username'} or password`,
+      );
     }
     return {
       accessToken: this.signToken({ sub: employee.id, role: employee.role, username: employee.username }),
-      employee: { id: employee.id, fullName: employee.fullName, role: employee.role, username: employee.username },
+      employee: { id: employee.id, fullName: employee.fullName, role: employee.role, username: employee.username, phone: employee.phone },
     };
   }
 
@@ -67,6 +71,7 @@ export class EmployeesService {
 
   async update(id: number, dto: UpdateEmployeeDto, imageUrl?: string) {
     const employee = await this.findOne(id);
+    await this.ensureUnique(dto, id);
     const previousImageUrl = employee.imageUrl;
     const { password, ...employeeDto } = dto;
     Object.assign(employee, employeeDto);
@@ -87,6 +92,17 @@ export class EmployeesService {
     return { message: 'Employee deleted successfully' };
   }
 
+  private async ensureUnique(dto: UpdateEmployeeDto, currentId?: number) {
+    if (dto.username) {
+      const owner = await this.employeesRepository.findOneBy({ username: dto.username });
+      if (owner && owner.id !== currentId) throw new BadRequestException('Username is already in use');
+    }
+    if (dto.phone) {
+      const owner = await this.employeesRepository.findOneBy({ phone: dto.phone });
+      if (owner && owner.id !== currentId) throw new BadRequestException('Phone is already in use');
+    }
+  }
+
   private removeImageFile(imageUrl: string | null) {
     if (!imageUrl) return;
     const filePath = join(
@@ -98,7 +114,7 @@ export class EmployeesService {
     if (existsSync(filePath)) unlinkSync(filePath);
   }
 
-  private signToken(payload: { sub: number; role: string; username: string }) {
+  private signToken(payload: { sub: number; role: string; username: string | null }) {
     const header = this.base64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
     const body = this.base64Url(JSON.stringify({ ...payload, exp: Math.floor(Date.now() / 1000) + 60 * 60 * 12 }));
     const secret = process.env.JWT_SECRET;

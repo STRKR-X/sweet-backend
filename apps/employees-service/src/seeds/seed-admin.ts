@@ -1,15 +1,16 @@
 import dataSource from '../data-source';
 import { Employee } from '../employees/entities/employee.entity';
 import { hashPassword } from '../employees/password.util';
+import { normalizePhone, PHONE_PATTERN } from '../employees/phone.util';
 
 const MIN_PASSWORD_LENGTH = 8;
 
 // Creates the hidden system administrator, or syncs its credentials with .env.
 async function seedAdmin() {
-  const username = process.env.ADMIN_USERNAME?.trim();
+  const phone = normalizePhone(process.env.ADMIN_PHONE ?? '');
   const password = process.env.ADMIN_PASSWORD;
-  if (!username || username.length > 64) {
-    throw new Error('ADMIN_USERNAME is required (up to 64 characters)');
+  if (!PHONE_PATTERN.test(phone)) {
+    throw new Error('ADMIN_PHONE is required, e.g. +996555123456');
   }
   if (
     !password ||
@@ -25,22 +26,20 @@ async function seedAdmin() {
   try {
     const repository = dataSource.getRepository(Employee);
     const systemUser = await repository.findOneBy({ isSystem: true });
-    const usernameOwner = await repository.findOneBy({ username });
-    if (usernameOwner && usernameOwner.id !== systemUser?.id) {
-      throw new Error(
-        `Username "${username}" is already used by a regular employee`,
-      );
+    const phoneOwner = await repository.findOneBy({ phone });
+    if (phoneOwner && phoneOwner.id !== systemUser?.id) {
+      throw new Error(`Phone ${phone} is already used by a regular employee`);
     }
 
     await repository.save({
       ...(systemUser ?? { fullName: 'System Administrator' }),
-      username,
+      phone,
       role: 'ADMIN',
       passwordHash: hashPassword(password),
       isSystem: true,
     });
     console.log(
-      `System administrator "${username}" ${systemUser ? 'updated' : 'created'}`,
+      `System administrator ${phone} ${systemUser ? 'updated' : 'created'}`,
     );
   } finally {
     await dataSource.destroy();

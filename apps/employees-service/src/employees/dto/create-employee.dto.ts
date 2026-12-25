@@ -6,6 +6,7 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
+import { normalizePhone, PHONE_MESSAGE, PHONE_PATTERN } from '../phone.util';
 
 export class CreateEmployeeDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
@@ -31,11 +32,11 @@ export class CreateEmployeeDto {
   @MaxLength(128)
   password!: string;
 
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Transform(({ value }) =>
+    typeof value === 'string' ? normalizePhone(value) : value,
+  )
   @IsOptional()
   @IsString()
-  @Matches(/^\+?[0-9() -]{7,20}$/, {
-    message: 'phone must be a valid phone number',
-  })
+  @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
   phone?: string;
 }
