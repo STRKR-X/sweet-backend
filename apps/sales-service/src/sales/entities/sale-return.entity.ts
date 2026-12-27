@@ -25,6 +25,11 @@ export class SaleReturn {
   @Column({ type: 'decimal', precision: 12, scale: 2 })
   totalAmount!: number;
 
+  // Part of totalAmount that was taken off the sale's paidAmount. Needed to
+  // restore the payment exactly when the return is edited or deleted.
+  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  refundedAmount!: number;
+
   @OneToMany(() => SaleReturnItem, (item) => item.saleReturn, {
     cascade: true,
   })

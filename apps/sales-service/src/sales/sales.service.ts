@@ -96,309 +96,17 @@ export class SalesService {
     }
   }
 
-  async createReturn(id: number, dto: CreateSaleReturnDto) {
-    const sale = await this.findOne(id);
-    this.ensureUniqueReturnProducts(dto);
-
-    const saleItemsByProductId = new Map(
-      sale.items.map((item) => [item.productId, item]),
-    );
-    const returnedItems = dto.items.map((item) => {
-      const saleItem = saleItemsByProductId.get(item.productId);
-      if (!saleItem) {
-        throw new BadRequestException(
-          `Product ${item.productId} does not belong to sale ${id}`,
-        );
-      }
-      if (item.quantity > Number(saleItem.quantity)) {
-        throw new BadRequestException(
-          `Return quantity for product ${item.productId} exceeds the remaining sale quantity`,
-        );
-      }
-      const unitPrice = Number(saleItem.unitPrice);
-      return {
-        productId: saleItem.productId,
-        productName: saleItem.productName,
-        quantity: item.quantity,
-        unitPrice,
-        lineTotal: this.money(unitPrice * item.quantity),
-      };
-    });
-
-    const appliedChanges = await this.applyReturnStockChanges(
-      returnedItems.map((item) => ({
-        productId: item.productId,
-        delta: item.quantity,
-      })),
-    );
-
-    try {
-      return await this.dataSource.transaction(async (manager) => {
-        const salesRepository = manager.getRepository(Sale);
-        const saleItemsRepository = manager.getRepository(SaleItem);
-        const returnsRepository = manager.getRepository(SaleReturn);
-        const returnItemsRepository = manager.getRepository(SaleReturnItem);
-        const currentSale = await salesRepository.findOne({
-          where: { id },
-          relations: { items: true, returns: { items: true } },
-        });
-        if (!currentSale) throw new NotFoundException('Sale not found');
-
-        const saleItems = new Map(
-          currentSale.items.map((item) => [item.productId, item]),
-        );
-        for (const returnedItem of returnedItems) {
-          const saleItem = saleItems.get(returnedItem.productId);
-          if (!saleItem || returnedItem.quantity > Number(saleItem.quantity)) {
-            throw new BadRequestException(
-              `Return quantity for product ${returnedItem.productId} exceeds the remaining sale quantity`,
-            );
-          }
-        }
-
-        const saleReturn = await returnsRepository.save(
-          returnsRepository.create({
-            saleId: id,
-            totalAmount: this.money(
-              returnedItems.reduce((sum, item) => sum + item.lineTotal, 0),
-            ),
-          }),
-        );
-        const returnItems = await returnItemsRepository.save(
-          returnedItems.map((item) =>
-            returnItemsRepository.create({
-              ...item,
-              saleReturnId: saleReturn.id,
-            }),
-          ),
-        );
-
-        for (const returnedItem of returnedItems) {
-          const saleItem = saleItems.get(returnedItem.productId)!;
-          const remainingQuantity = this.quantity(
-            Number(saleItem.quantity) - returnedItem.quantity,
-          );
-          if (remainingQuantity === 0) {
-            await saleItemsRepository.remove(saleItem);
-          } else {
-            saleItem.quantity = remainingQuantity;
-            saleItem.lineTotal = this.money(
-              Number(saleItem.unitPrice) * remainingQuantity,
-            );
-            await saleItemsRepository.save(saleItem);
-          }
-        }
-
-        const remainingItems = await saleItemsRepository.find({
-          where: { saleId: id },
-        });
-        const totalAmount = this.money(
-          remainingItems.reduce((sum, item) => sum + Number(item.lineTotal), 0),
-        );
-        const returnedAmount = Number(saleReturn.totalAmount);
-        const paidAmount = this.money(
-          Math.max(0, Number(currentSale.paidAmount) - returnedAmount),
-        );
-        const dueAmount = this.money(Math.max(0, totalAmount - paidAmount));
-        currentSale.totalAmount = totalAmount;
-        currentSale.paidAmount = paidAmount;
-        currentSale.dueAmount = dueAmount;
-        currentSale.paymentStatus = this.paymentStatusFor(
-          totalAmount,
-          paidAmount,
-          dueAmount,
-        );
-        await salesRepository.save(currentSale);
-
-        return {
-          sale: {
-            ...currentSale,
-            items: remainingItems,
-            returns: [
-              ...currentSale.returns,
-              { ...saleReturn, items: returnItems },
-            ],
-          },
-          return: { ...saleReturn, items: returnItems },
-        };
-      });
-    } catch (error) {
-      await this.rollbackReturnStockChanges(appliedChanges);
-      throw error;
-    }
+  createReturn(id: number, dto: CreateSaleReturnDto) {
+    return this.changeReturn(id, null, dto);
   }
 
-  async updateReturn(id: number, returnId: number, dto: CreateSaleReturnDto) {
-    this.ensureUniqueReturnProducts(dto);
-    const sale = await this.findOne(id);
-    const previousReturn = sale.returns.find((item) => item.id === returnId);
-    if (!previousReturn) throw new NotFoundException('Sale return not found');
-
-    const availableItems = new Map<number, {
-      productId: number;
-      productName: string;
-      quantity: number;
-      unitPrice: number;
-      lineTotal: number;
-    }>(
-      sale.items.map((item) => [item.productId, {
-        productId: item.productId,
-        productName: item.productName,
-        quantity: Number(item.quantity),
-        unitPrice: Number(item.unitPrice),
-        lineTotal: Number(item.lineTotal),
-      }]),
-    );
-    for (const item of previousReturn.items) {
-      const saleItem = availableItems.get(item.productId);
-      if (saleItem) saleItem.quantity = Number(saleItem.quantity) + Number(item.quantity);
-      else availableItems.set(item.productId, {
-        productId: item.productId,
-        productName: item.productName,
-        quantity: Number(item.quantity),
-        unitPrice: Number(item.unitPrice),
-        lineTotal: Number(item.lineTotal),
-      });
-    }
-    const returnedItems = dto.items.map((item) => {
-      const saleItem = availableItems.get(item.productId);
-      if (!saleItem || item.quantity > Number(saleItem.quantity)) {
-        throw new BadRequestException(`Return quantity for product ${item.productId} exceeds the sale quantity`);
-      }
-      return {
-        productId: item.productId,
-        productName: saleItem.productName,
-        quantity: item.quantity,
-        unitPrice: Number(saleItem.unitPrice),
-        lineTotal: this.money(Number(saleItem.unitPrice) * item.quantity),
-      };
-    });
-    const changes = [
-      ...previousReturn.items.map((item) => ({ productId: item.productId, delta: -Number(item.quantity) })),
-      ...returnedItems.map((item) => ({ productId: item.productId, delta: item.quantity })),
-    ];
-    const appliedChanges = await this.applyReturnStockChanges(changes);
-
-    try {
-      return await this.dataSource.transaction(async (manager) => {
-        const salesRepository = manager.getRepository(Sale);
-        const saleItemsRepository = manager.getRepository(SaleItem);
-        const returnsRepository = manager.getRepository(SaleReturn);
-        const returnItemsRepository = manager.getRepository(SaleReturnItem);
-        const currentSale = await salesRepository.findOne({ where: { id }, relations: { items: true, returns: { items: true } } });
-        if (!currentSale) throw new NotFoundException('Sale not found');
-        const currentReturn = currentSale.returns.find((item) => item.id === returnId);
-        if (!currentReturn) throw new NotFoundException('Sale return not found');
-
-        const saleItems = new Map(currentSale.items.map((item) => [item.productId, item]));
-        for (const item of currentReturn.items) this.changeSaleItemQuantity(saleItems, item, Number(item.quantity), id);
-        for (const item of returnedItems) this.changeSaleItemQuantity(saleItems, item, -item.quantity, id);
-        for (const item of saleItems.values()) {
-          if (Number(item.quantity) === 0) await saleItemsRepository.remove(item);
-          else {
-            item.lineTotal = this.money(Number(item.unitPrice) * Number(item.quantity));
-            await saleItemsRepository.save(item);
-          }
-        }
-        await returnItemsRepository.delete({ saleReturnId: returnId });
-        const items = await returnItemsRepository.save(returnedItems.map((item) => returnItemsRepository.create({ ...item, saleReturnId: returnId })));
-        currentReturn.totalAmount = this.money(returnedItems.reduce((sum, item) => sum + item.lineTotal, 0));
-        await returnsRepository.save(currentReturn);
-
-        const remainingItems = await saleItemsRepository.find({ where: { saleId: id } });
-        const totalAmount = this.money(remainingItems.reduce((sum, item) => sum + Number(item.lineTotal), 0));
-        const paidAmount = this.money(Math.min(totalAmount, Math.max(0, Number(currentSale.paidAmount) + Number(previousReturn.totalAmount) - Number(currentReturn.totalAmount))));
-        currentSale.totalAmount = totalAmount;
-        currentSale.paidAmount = paidAmount;
-        currentSale.dueAmount = this.money(totalAmount - paidAmount);
-        currentSale.paymentStatus = this.paymentStatusFor(totalAmount, paidAmount, currentSale.dueAmount);
-        await salesRepository.save(currentSale);
-        return { sale: { ...currentSale, items: remainingItems, returns: currentSale.returns.map((item) => item.id === returnId ? { ...currentReturn, items } : item) }, return: { ...currentReturn, items } };
-      });
-    } catch (error) {
-      await this.rollbackReturnStockChanges(appliedChanges);
-      throw error;
-    }
+  updateReturn(id: number, returnId: number, dto: CreateSaleReturnDto) {
+    return this.changeReturn(id, returnId, dto);
   }
 
   async removeReturn(id: number, returnId: number) {
-    const sale = await this.findOne(id);
-    const saleReturn = sale.returns.find((item) => item.id === returnId);
-    if (!saleReturn) throw new NotFoundException('Sale return not found');
-
-    const appliedChanges = await this.applyReturnStockChanges(
-      saleReturn.items.map((item) => ({
-        productId: item.productId,
-        delta: -Number(item.quantity),
-      })),
-    );
-
-    try {
-      return await this.dataSource.transaction(async (manager) => {
-        const salesRepository = manager.getRepository(Sale);
-        const saleItemsRepository = manager.getRepository(SaleItem);
-        const returnsRepository = manager.getRepository(SaleReturn);
-        const currentSale = await salesRepository.findOne({
-          where: { id },
-          relations: { items: true, returns: { items: true } },
-        });
-        if (!currentSale) throw new NotFoundException('Sale not found');
-        const currentReturn = currentSale.returns.find(
-          (item) => item.id === returnId,
-        );
-        if (!currentReturn) throw new NotFoundException('Sale return not found');
-
-        const saleItems = new Map(
-          currentSale.items.map((item) => [item.productId, item]),
-        );
-        for (const item of currentReturn.items) {
-          const saleItem = saleItems.get(item.productId);
-          if (saleItem) {
-            saleItem.quantity = this.quantity(
-              Number(saleItem.quantity) + Number(item.quantity),
-            );
-            saleItem.lineTotal = this.money(
-              Number(saleItem.unitPrice) * Number(saleItem.quantity),
-            );
-            await saleItemsRepository.save(saleItem);
-          } else {
-            await saleItemsRepository.save(
-              saleItemsRepository.create({
-                saleId: id,
-                productId: item.productId,
-                productName: item.productName,
-                quantity: item.quantity,
-                unitPrice: item.unitPrice,
-                lineTotal: item.lineTotal,
-              }),
-            );
-          }
-        }
-        await returnsRepository.remove(currentReturn);
-
-        const items = await saleItemsRepository.find({ where: { saleId: id } });
-        const totalAmount = this.money(
-          items.reduce((sum, item) => sum + Number(item.lineTotal), 0),
-        );
-        const paidAmount = this.money(
-          Math.min(totalAmount, Number(currentSale.paidAmount) + Number(currentReturn.totalAmount)),
-        );
-        const dueAmount = this.money(totalAmount - paidAmount);
-        currentSale.totalAmount = totalAmount;
-        currentSale.paidAmount = paidAmount;
-        currentSale.dueAmount = dueAmount;
-        currentSale.paymentStatus = this.paymentStatusFor(
-          totalAmount,
-          paidAmount,
-          dueAmount,
-        );
-        await salesRepository.save(currentSale);
-        return { ...currentSale, items, returns: currentSale.returns.filter((item) => item.id !== returnId) };
-      });
-    } catch (error) {
-      await this.rollbackReturnStockChanges(appliedChanges);
-      throw error;
-    }
+    const { sale } = await this.changeReturn(id, returnId, null);
+    return sale;
   }
 
   async update(id: number, dto: CreateSaleDto) {
@@ -459,6 +167,204 @@ export class SalesService {
       return { message: 'Sale deleted successfully' };
     } catch (error) {
       await this.rollbackStockChanges(restored);
+      throw error;
+    }
+  }
+
+  // Creates (returnId is null), edits or deletes (dto is null) a return.
+  // The previous state of the return is undone first and the new one applied on
+  // top, so all three operations share the same arithmetic.
+  private async changeReturn(
+    saleId: number,
+    returnId: number | null,
+    dto: CreateSaleReturnDto | null,
+  ) {
+    if (dto) this.ensureUniqueReturnProducts(dto);
+    let appliedChanges: Array<{ productId: number; delta: number }> = [];
+
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const salesRepository = manager.getRepository(Sale);
+        const saleItemsRepository = manager.getRepository(SaleItem);
+        const returnsRepository = manager.getRepository(SaleReturn);
+        const returnItemsRepository = manager.getRepository(SaleReturnItem);
+
+        // Lock the sale so that parallel returns cannot exceed its quantity.
+        const lockedSale = await salesRepository.findOne({
+          where: { id: saleId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!lockedSale) throw new NotFoundException('Sale not found');
+        const saleItems = await saleItemsRepository.findBy({ saleId });
+        const previousReturn =
+          returnId === null
+            ? null
+            : await returnsRepository.findOne({
+                where: { id: returnId, saleId },
+                relations: { items: true },
+              });
+        if (returnId !== null && !previousReturn) {
+          throw new NotFoundException('Sale return not found');
+        }
+
+        const quantities = new Map(
+          saleItems.map((item) => [
+            item.productId,
+            {
+              saleItemId: item.id as number | null,
+              productName: item.productName,
+              unitPrice: Number(item.unitPrice),
+              quantity: Number(item.quantity),
+            },
+          ]),
+        );
+        const stockDeltas = new Map<number, number>();
+        for (const item of previousReturn?.items ?? []) {
+          const quantity = Number(item.quantity);
+          const current = quantities.get(item.productId);
+          quantities.set(item.productId, {
+            saleItemId: current?.saleItemId ?? null,
+            productName: current?.productName ?? item.productName,
+            unitPrice: current?.unitPrice ?? Number(item.unitPrice),
+            quantity: this.quantity((current?.quantity ?? 0) + quantity),
+          });
+          stockDeltas.set(item.productId, -quantity);
+        }
+
+        const returnedItems = (dto?.items ?? []).map((item) => {
+          const current = quantities.get(item.productId);
+          if (!current) {
+            throw new BadRequestException(
+              `Product ${item.productId} does not belong to sale ${saleId}`,
+            );
+          }
+          if (item.quantity > current.quantity) {
+            throw new BadRequestException(
+              `Return quantity for product ${item.productId} exceeds the remaining sale quantity`,
+            );
+          }
+          current.quantity = this.quantity(current.quantity - item.quantity);
+          stockDeltas.set(
+            item.productId,
+            this.quantity(
+              (stockDeltas.get(item.productId) ?? 0) + item.quantity,
+            ),
+          );
+          return {
+            productId: item.productId,
+            productName: current.productName,
+            quantity: item.quantity,
+            unitPrice: current.unitPrice,
+            lineTotal: this.money(current.unitPrice * item.quantity),
+          };
+        });
+
+        // Rows are written explicitly: saving a Sale or SaleReturn with stale
+        // loaded relations makes TypeORM delete the rows missing from them.
+        let totalAmount = 0;
+        for (const [productId, item] of quantities) {
+          const { saleItemId, productName, unitPrice, quantity } = item;
+          const lineTotal = this.money(unitPrice * quantity);
+          totalAmount = this.money(totalAmount + lineTotal);
+          if (quantity === 0) {
+            if (saleItemId) await saleItemsRepository.delete(saleItemId);
+          } else if (saleItemId) {
+            await saleItemsRepository.update(saleItemId, {
+              quantity,
+              lineTotal,
+            });
+          } else {
+            await saleItemsRepository.insert({
+              saleId,
+              productId,
+              productName,
+              quantity,
+              unitPrice,
+              lineTotal,
+            });
+          }
+        }
+
+        const returnAmount = this.money(
+          returnedItems.reduce((sum, item) => sum + item.lineTotal, 0),
+        );
+        const paidBeforeReturn = this.money(
+          Number(lockedSale.paidAmount) +
+            Number(previousReturn?.refundedAmount ?? 0),
+        );
+        const paidAmount = this.money(
+          Math.min(totalAmount, Math.max(0, paidBeforeReturn - returnAmount)),
+        );
+        const dueAmount = this.money(totalAmount - paidAmount);
+        await salesRepository.update(saleId, {
+          totalAmount,
+          paidAmount,
+          dueAmount,
+          paymentStatus: this.paymentStatusFor(
+            totalAmount,
+            paidAmount,
+            dueAmount,
+          ),
+        });
+
+        let savedReturnId = returnId;
+        if (!dto) {
+          await returnsRepository.delete(returnId!);
+        } else {
+          const amounts = {
+            totalAmount: returnAmount,
+            refundedAmount: this.money(paidBeforeReturn - paidAmount),
+          };
+          if (savedReturnId === null) {
+            const saved = await returnsRepository.save(
+              returnsRepository.create({ saleId, ...amounts }),
+            );
+            savedReturnId = saved.id;
+          } else {
+            await returnsRepository.update(savedReturnId, amounts);
+            await returnItemsRepository.delete({ saleReturnId: savedReturnId });
+          }
+          await returnItemsRepository.insert(
+            returnedItems.map((item) => ({
+              ...item,
+              saleReturnId: savedReturnId!,
+            })),
+          );
+        }
+
+        const sale = await salesRepository.findOneOrFail({
+          where: { id: saleId },
+          relations: { items: true, returns: { items: true } },
+        });
+
+        // Stock lives in another service, so change it last: a failure here
+        // rolls the whole transaction back.
+        appliedChanges = await this.applyReturnStockChanges(
+          [...stockDeltas]
+            .filter(([, delta]) => delta !== 0)
+            .map(([productId, delta]) => ({ productId, delta })),
+        );
+
+        const saleReturn = sale.returns.find(
+          (item) => item.id === savedReturnId,
+        );
+        return {
+          sale: { ...sale, totalAmount, paidAmount, dueAmount },
+          return: saleReturn && {
+            ...saleReturn,
+            totalAmount: Number(saleReturn.totalAmount),
+            refundedAmount: Number(saleReturn.refundedAmount),
+            items: saleReturn.items.map((item) => ({
+              ...item,
+              quantity: Number(item.quantity),
+              unitPrice: Number(item.unitPrice),
+              lineTotal: Number(item.lineTotal),
+            })),
+          },
+        };
+      });
+    } catch (error) {
+      await this.rollbackReturnStockChanges(appliedChanges);
       throw error;
     }
   }
@@ -633,28 +539,6 @@ export class SalesService {
     return this.request('products', 'patch', `/products/${id}/return-quantity`, {
       delta,
     });
-  }
-
-  private changeSaleItemQuantity(
-    items: Map<number, SaleItem>,
-    source: Pick<SaleItem, 'productId' | 'productName' | 'quantity' | 'unitPrice' | 'lineTotal'>,
-    delta: number,
-    saleId: number,
-  ) {
-    const existing = items.get(source.productId);
-    if (existing) {
-      existing.quantity = this.quantity(Number(existing.quantity) + delta);
-      return;
-    }
-    if (delta < 0) throw new BadRequestException(`Product ${source.productId} does not belong to sale`);
-    items.set(source.productId, {
-      saleId,
-      productId: source.productId,
-      productName: source.productName,
-      quantity: this.quantity(delta),
-      unitPrice: source.unitPrice,
-      lineTotal: source.lineTotal,
-    } as SaleItem);
   }
 
   private async request<T>(

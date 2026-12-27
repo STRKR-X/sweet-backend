@@ -108,9 +108,6 @@ Qaytarish qoidalari:
 - Savdoga kirmagan mahsulotni qaytarish mumkin emas.
 - Muvaffaqiyatdan so‘ng `sale.items` qolgan sotilgan miqdorni, `sale.returns`
   esa barcha qaytarishlar tarixini beradi.
-- Qaytarishni tahrirlash uchun o‘sha formatdagi `PUT` so‘rovini yuboring.
-- Qaytarishni o‘chirish mahsulotni qaytaruvlar omboridan ayiradi va uni asl
-  savdoga qayta qo‘shadi.
 
 Qaytarish javobi namunasi:
 
@@ -129,10 +126,60 @@ Qaytarish javobi namunasi:
     "id": 7,
     "saleId": 25,
     "totalAmount": 30000,
-    "items": [{ "productId": 12, "quantity": 2, "unitPrice": 15000 }]
+    "refundedAmount": 30000,
+    "items": [
+      { "productId": 12, "quantity": 2, "unitPrice": 15000, "lineTotal": 30000 }
+    ]
   }
 }
 ```
+
+`return.totalAmount` — qaytarilgan tovar summasi, `return.refundedAmount` — shundan
+`paidAmount` dan ayirilgan (mijozga qaytariladigan) qismi. Nasiya savdoda
+`refundedAmount` 0 bo‘ladi, faqat qarz kamayadi.
+
+### Qaytarishni tahrirlash
+
+`PUT /api/sales/:id/returns/:returnId`
+
+`:returnId` — `sale.returns[].id`. `items` da qaytarishning **yangi to‘liq
+tarkibini** yuboring: yuborilmagan mahsulot qaytarishdan olib tashlanadi va savdoga
+qaytadi. Masalan, 2 dona o‘rniga 1 dona qaytarilgan bo‘lsa:
+
+```json
+{ "items": [{ "productId": 12, "quantity": 1 }] }
+```
+
+Mahsulot uchun eng katta miqdor — savdoda qolgan miqdor va shu qaytarishdagi
+miqdor yig‘indisi. Javob (`200`) yaratishdagi kabi `sale` va `return` dan iborat.
+Hamma mahsulotni olib tashlash uchun qaytarishni o‘chiring.
+
+### Qaytarishni o‘chirish
+
+`DELETE /api/sales/:id/returns/:returnId`
+
+Qaytarishni bekor qiladi: mahsulot qaytaruvlar omboridan ayiriladi va savdoga
+qo‘shiladi, savdo summasi, to‘lovi va qarzi qaytarishdan oldingi holatga keladi.
+Javob (`200`) — yangilangan savdo.
+
+Tavsiya etilgan UI oqimi:
+
+1. Savdo kartasida `returns` ro‘yxatini ko‘rsating, har birida **Tahrirlash** va
+   **O‘chirish** tugmalari bo‘lsin.
+2. O‘chirishdan oldin tasdiqlash oynasini chiqaring.
+3. So‘rov davomida tugmalarni bloklang, so‘ng savdoni javobdagi qiymatlar bilan
+   yangilang.
+
+Qaytarish xatolari:
+
+| Status | `message`                                         | Sababi                                     |
+| ------ | ------------------------------------------------- | ------------------------------------------ |
+| `400`  | `Product ... does not belong to sale ...`         | Mahsulot bu savdoda yo‘q                   |
+| `400`  | `Return quantity ... exceeds the remaining ...`   | Miqdor savdoda qolganidan ko‘p             |
+| `400`  | `Each product can be included only once ...`      | Bitta mahsulot ikki marta yuborilgan       |
+| `400`  | `Product stock quantity cannot be below zero`     | Qaytaruvlar omborida tovar yetarli emas    |
+| `404`  | `Sale not found` yoki `Sale return not found`     | Savdo yoki qaytarish topilmadi             |
+| `502`  | `Products service unavailable`                    | products-service ishlamayapti              |
 
 ### Savdoni tahrirlash
 
