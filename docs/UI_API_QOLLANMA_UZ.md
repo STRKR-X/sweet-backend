@@ -250,6 +250,60 @@ Tavsiya etilgan UI oqimi:
 esa qaytaruvlar ombori qiymati bo‘lib, backend tomonidan avtomatik yangilanadi;
 UI ularni odatiy mahsulotni tahrirlash formasida yubormasin.
 
+## Qaytaruvlar ombori
+
+Savdodan qaytarilgan tovar asosiy omborga emas, qaytaruvlar omboriga
+(`returnQuantity`) tushadi. U yerdan yaroqli tovarni asosiy omborga o‘tkazish,
+yaroqsizini esa hisobdan chiqarish mumkin.
+
+| Method | Route                                      | Vazifa                                  |
+| ------ | ------------------------------------------ | --------------------------------------- |
+| `GET`  | `/api/products/return-stock`               | Qaytaruvlar omborida bor mahsulotlar    |
+| `GET`  | `/api/products/return-stock/movements`     | Barcha o‘tkazish va chiqarishlar tarixi |
+| `GET`  | `/api/products/:id/return-stock/movements` | Bitta mahsulot tarixi                   |
+| `POST` | `/api/products/:id/return-stock/transfer`  | Asosiy omborga o‘tkazish                |
+| `POST` | `/api/products/:id/return-stock/write-off` | Hisobdan chiqarish                      |
+
+`transfer` va `write-off` uchun so‘rov bir xil: `quantity` majburiy (kamida
+`0.001`, uchta kasr xonasigacha), `note` ixtiyoriy (255 belgigacha).
+
+```json
+{ "quantity": 2, "note": "Muddati o‘tgan" }
+```
+
+- `transfer`: `returnQuantity` kamayadi, `quantity` shuncha oshadi.
+- `write-off`: faqat `returnQuantity` kamayadi.
+
+Javob (`201`):
+
+```json
+{
+  "product": { "id": 12, "name": "Tort", "quantity": 95, "returnQuantity": 1 },
+  "movement": {
+    "id": 4,
+    "productId": 12,
+    "productName": "Tort",
+    "type": "WRITE_OFF",
+    "quantity": 2,
+    "note": "Muddati o‘tgan",
+    "createdAt": "2026-12-28T09:30:00.000Z"
+  }
+}
+```
+
+Tarixdagi `type`: `TRANSFER` — asosiy omborga o‘tkazilgan, `WRITE_OFF` — hisobdan
+chiqarilgan. Tarix eng yangisidan boshlab qaytadi.
+
+Muhim:
+
+- Miqdor omborda boridan ko‘p bo‘lsa, `400 Quantity exceeds the returns stock
+  (... available)` qaytadi.
+- Bu amallarni bekor qilib bo‘lmaydi, shuning uchun UI tasdiqlash oynasini
+  chiqarsin.
+- Tovar o‘tkazilgan yoki chiqarilgandan so‘ng tegishli savdo qaytarishini
+  o‘chirish yoki kamaytirish uchun omborda tovar yetmasligi mumkin. Bunda API
+  `400 Product stock quantity cannot be below zero` qaytaradi.
+
 ## Ishlab chiqarish
 
 | Method   | Route                                        | Vazifa                             |

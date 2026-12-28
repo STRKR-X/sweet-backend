@@ -23,6 +23,8 @@ import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { AdjustProductQuantityDto } from './dto/adjust-product-quantity.dto';
 import { AdjustProductReturnQuantityDto } from './dto/adjust-product-return-quantity.dto';
+import { MoveReturnStockDto } from './dto/move-return-stock.dto';
+import { ReturnStockMovementType } from './entities/return-stock-movement.entity';
 
 type UploadedImage = { filename: string };
 
@@ -77,6 +79,45 @@ export class ProductsController {
   @Get('barcode/:barcode')
   findByBarcode(@Param('barcode') barcode: string) {
     return this.productsService.findByBarcode(barcode);
+  }
+
+  @Get('return-stock')
+  findReturnStock() {
+    return this.productsService.findReturnStock();
+  }
+
+  @Get('return-stock/movements')
+  findReturnStockMovements() {
+    return this.productsService.findReturnStockMovements();
+  }
+
+  @Get(':id/return-stock/movements')
+  findProductReturnStockMovements(@Param('id', ParseIntPipe) id: number) {
+    return this.productsService.findReturnStockMovements(id);
+  }
+
+  @Post(':id/return-stock/transfer')
+  transferReturnStock(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: MoveReturnStockDto,
+  ) {
+    return this.productsService.moveReturnStock(
+      id,
+      ReturnStockMovementType.TRANSFER,
+      dto,
+    );
+  }
+
+  @Post(':id/return-stock/write-off')
+  writeOffReturnStock(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: MoveReturnStockDto,
+  ) {
+    return this.productsService.moveReturnStock(
+      id,
+      ReturnStockMovementType.WRITE_OFF,
+      dto,
+    );
   }
 
   @Get(':id')

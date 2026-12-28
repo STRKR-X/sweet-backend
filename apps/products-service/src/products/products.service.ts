@@ -4,13 +4,18 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, MoreThan } from 'typeorm';
 import { basename, join } from 'node:path';
 import { existsSync, unlinkSync } from 'node:fs';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { Product } from './entities/product.entity';
 import { ProductPriceHistory } from './entities/product-price-history.entity';
+import {
+  ReturnStockMovement,
+  ReturnStockMovementType,
+} from './entities/return-stock-movement.entity';
+import { MoveReturnStockDto } from './dto/move-return-stock.dto';
 
 @Injectable()
 export class ProductsService {
@@ -20,6 +25,9 @@ export class ProductsService {
 
     @InjectRepository(ProductPriceHistory)
     private readonly priceHistoryRepository: Repository<ProductPriceHistory>,
+
+    @InjectRepository(ReturnStockMovement)
+    private readonly movementsRepository: Repository<ReturnStockMovement>,
 
     private readonly dataSource: DataSource,
   ) {}
@@ -131,6 +139,71 @@ export class ProductsService {
     });
   }
 
+  findReturnStock() {
+    return this.productRepository.find({
+      where: { returnQuantity: MoreThan(0) },
+      order: { name: 'ASC' },
+    });
+  }
+
+  findReturnStockMovements(productId?: number) {
+    return this.movementsRepository.find({
+      where: productId === undefined ? {} : { productId },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
+  }
+
+  // Takes goods out of the returns stock: a transfer puts them back on sale,
+  // a write-off removes them for good.
+  moveReturnStock(
+    id: number,
+    type: ReturnStockMovementType,
+    dto: MoveReturnStockDto,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const products = manager.getRepository(Product);
+      const product = await products.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!product) throw new NotFoundException('Product Not Found');
+      if (dto.quantity > Number(product.returnQuantity)) {
+        throw new BadRequestException(
+          `Quantity exceeds the returns stock (${Number(product.returnQuantity)} available)`,
+        );
+      }
+
+      product.returnQuantity = this.quantity(
+        Number(product.returnQuantity) - dto.quantity,
+      );
+      if (type === ReturnStockMovementType.TRANSFER) {
+        product.quantity = this.quantity(
+          Number(product.quantity) + dto.quantity,
+        );
+      }
+      await products.save(product);
+
+      const movements = manager.getRepository(ReturnStockMovement);
+      const movement = await movements.save(
+        movements.create({
+          productId: id,
+          productName: product.name,
+          type,
+          quantity: dto.quantity,
+          note: dto.note || null,
+        }),
+      );
+      return {
+        product: {
+          ...product,
+          quantity: Number(product.quantity),
+          returnQuantity: Number(product.returnQuantity),
+        },
+        movement,
+      };
+    });
+  }
+
   async getPriceHistory(id: number) {
     await this.findOne(id);
 
@@ -145,6 +218,10 @@ export class ProductsService {
     await this.productRepository.remove(product);
     this.removeImageFile(product.imageUrl);
     return { message: 'Product deleted was successfully' };
+  }
+
+  private quantity(value: number) {
+    return Math.round((value + Number.EPSILON) * 1000) / 1000;
   }
 
   private removeImageFile(imageUrl: string | null) {
